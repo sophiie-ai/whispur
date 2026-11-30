@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Carbon.HIToolbox
 import Foundation
 import os
 
@@ -57,7 +58,8 @@ enum PasteReplacer {
             return .pastedTextNotFound
         }
 
-        postKey(0x06, flags: .maskCommand) // Cmd+Z
+        let undoKey = KeyboardLayout.keyCode(forCommandShortcut: "z", fallback: CGKeyCode(kVK_ANSI_Z))
+        postKey(undoKey, flags: .maskCommand) // Cmd+Z
         try? await Task.sleep(for: .milliseconds(90))
         let after = await read(element)
         let outcome = decide(pasted: pasted, before: before, after: after)

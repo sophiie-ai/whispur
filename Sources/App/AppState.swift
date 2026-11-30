@@ -400,6 +400,11 @@ final class AppState: ObservableObject {
     private func setupUseRaw() {
         useRawToastPanel.bind(to: useRaw, styleProvider: { [weak self] in self?.overlayStyle ?? .standard })
         useRaw.setShortcutWatch = { [weak hotkeyManager] armed in
+            if armed {
+                hotkeyManager?.useRawKeyCode = UInt16(
+                    KeyboardLayout.keyCode(forCommandShortcut: "z", fallback: CGKeyCode(HotkeyManager.usZKeyCode))
+                )
+            }
             hotkeyManager?.useRawWatchEnabled = armed
         }
         hotkeyManager.onUseRawKey = { [weak self] key in

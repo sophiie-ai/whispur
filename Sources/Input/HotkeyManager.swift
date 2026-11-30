@@ -65,8 +65,11 @@ final class HotkeyManager {
         case otherKey
     }
 
-    /// ⌥⌘Z (Z is virtual key 6). Only ours while the toast is up.
-    nonisolated static let useRawKeyCode: UInt16 = 6
+    /// Z on a US keyboard.
+    nonisolated static let usZKeyCode: UInt16 = 6
+    /// The Z in ⌥⌘Z: the key that types Z on the current layout, set each
+    /// time the watch is armed. Only ours while the toast is up.
+    nonisolated(unsafe) var useRawKeyCode: UInt16 = HotkeyManager.usZKeyCode
     /// Armed while the "Use raw" toast is up. ⌥⌘Z is then consumed.
     nonisolated(unsafe) var useRawWatchEnabled = false
     nonisolated(unsafe) var onUseRawKey: ((UseRawKey) -> Void)?
@@ -673,8 +676,12 @@ final class HotkeyManager {
     }
 
     /// Whether a key-down is the "Use raw" shortcut: exactly ⌥⌘Z.
-    nonisolated static func isUseRawShortcut(keyCode: UInt16, modifiers: NSEvent.ModifierFlags) -> Bool {
-        keyCode == useRawKeyCode
+    nonisolated static func isUseRawShortcut(
+        keyCode: UInt16,
+        modifiers: NSEvent.ModifierFlags,
+        zKeyCode: UInt16 = usZKeyCode
+    ) -> Bool {
+        keyCode == zKeyCode
             && modifiers.intersection([.command, .option, .shift, .control]) == [.command, .option]
     }
 
@@ -700,7 +707,7 @@ final class HotkeyManager {
             logger.info("Double press reset by a key press between taps: keyCode=\(keyCode)")
         }
         if useRawWatchEnabled {
-            if Self.isUseRawShortcut(keyCode: keyCode, modifiers: modifiers) {
+            if Self.isUseRawShortcut(keyCode: keyCode, modifiers: modifiers, zKeyCode: useRawKeyCode) {
                 onUseRawKey?(.useRaw)
                 return true
             }
