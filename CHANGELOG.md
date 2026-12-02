@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.37.2](https://github.com/sophiie-ai/whispur/compare/v0.37.1...v0.37.2) (2026-12-02)
+
+
+### Bug Fixes
+
+* **onboarding:** show Parakeet's download on Try it and ask for speech access first ([#161](https://github.com/sophiie-ai/whispur/issues/161)) ([acb23b2](https://github.com/sophiie-ai/whispur/commit/acb23b2cb006e457de37077af43701073a291cc9))
+* **parakeet:** keep the first dictation fast on a fresh Mac ([#160](https://github.com/sophiie-ai/whispur/issues/160)) ([394963d](https://github.com/sophiie-ai/whispur/commit/394963d585497ac95722f4760e7f1332edb1c195))
+
 ## [0.37.1](https://github.com/sophiie-ai/whispur/compare/v0.37.0...v0.37.1) (2026-11-24)
 
 
