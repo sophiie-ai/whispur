@@ -72,6 +72,10 @@ struct OnboardingWindow: View {
     @State private var guidedPermission: GuidedPermission?
     /// The event tap has heard a key: the shortcut demonstrably reaches Whispur.
     @State private var shortcutHeard: Bool
+    /// Whether Apple's speech recognition may run. Try it needs it only
+    /// while Apple fills in for Parakeet; re-read when Whispur comes back
+    /// to the front, since it is switched on in System Settings.
+    @State private var speechRecognition: SpeechRecognitionAccess
     /// The "Try it" field and whether a real dictation has landed in it.
     @StateObject private var tryIt = TryItSession()
     /// This run's steps, fixed when the window opens.
@@ -92,6 +96,7 @@ struct OnboardingWindow: View {
         initialStep: OnboardingStep = .welcome,
         storyTime: TimeInterval? = nil,
         usesParakeetDownload usesDownloadOverride: Bool? = nil,
+        speechRecognition speechRecognitionOverride: SpeechRecognitionAccess? = nil,
         dismiss: @escaping () -> Void
     ) {
         self.appState = appState
@@ -112,6 +117,7 @@ struct OnboardingWindow: View {
         _accessibility = State(initialValue: appState.hotkeyManager.accessibilityStatus)
         _guidedPermission = State(initialValue: appState.permissionGuide.activePermission)
         _shortcutHeard = State(initialValue: appState.hotkeyManager.hasSeenTapEvent)
+        _speechRecognition = State(initialValue: speechRecognitionOverride ?? .current)
     }
 
     var body: some View {
@@ -146,6 +152,9 @@ struct OnboardingWindow: View {
         }
         .onReceive(appState.permissionGuide.$activePermission) { guidedPermission = $0 }
         .onReceive(appState.hotkeyManager.$hasSeenTapEvent.removeDuplicates()) { shortcutHeard = $0 }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            speechRecognition = .current
+        }
         .onAppear {
             routeDictationIntoTryIt(step == .tryIt)
             // The model starts downloading as soon as setup opens, so it has
@@ -468,6 +477,7 @@ struct OnboardingWindow: View {
             accessibility: accessibility.isGranted,
             needsRestart: accessibility == .needsRestart,
             finishing: accessibility == .finishing,
+            needsSpeechRecognition: appState.isUsingSpeechFallback && speechRecognition != .granted,
             hasShortcut: appState.hasAnyShortcut,
             speechConfigured: appState.isSelectedSTTConfigured
         )
@@ -479,9 +489,28 @@ struct OnboardingWindow: View {
             if let blocker {
                 tryItBlockerAction(blocker)
             } else {
-                TryItPanel(pipeline: appState.pipeline, session: tryIt, prompt: Self.tryItPhrase)
+                VStack(spacing: 8) {
+                    TryItPanel(
+                        pipeline: appState.pipeline,
+                        parakeetModel: appState.parakeetModel,
+                        session: tryIt,
+                        prompt: Self.tryItPhrase,
+                        // The window has a fixed height; the speech line takes
+                        // the field's third line, which the phrase never needs.
+                        fieldLines: showsTryItSpeechLine ? 2 : 3
+                    )
+                    if showsTryItSpeechLine {
+                        TryItSpeechLine(model: appState.parakeetModel)
+                    }
+                }
             }
         }
+    }
+
+    /// The Apple-for-Parakeet line under the field: while Apple fills in,
+    /// and as "Parakeet ready" once a download this run waited on lands.
+    private var showsTryItSpeechLine: Bool {
+        appState.selectedSTT == .parakeet && (usesParakeetDownload || appState.isUsingSpeechFallback)
     }
 
     /// No brand name: speech engines mishear it without a vocabulary entry.
@@ -497,6 +526,10 @@ struct OnboardingWindow: View {
             return "Accessibility is on, but your shortcut only works after Whispur restarts."
         case .finishing:
             return Self.finishingMessage
+        case .speechRecognition:
+            return speechRecognition == .denied
+                ? "Speech Recognition is off for Whispur. Switch it on in System Settings to try dictation while Parakeet downloads."
+                : "Apple's on-device speech recognition transcribes until Parakeet finishes downloading. Allow it to try dictation now."
         case .shortcut:
             return "There's no dictation shortcut yet. Pick one in Settings."
         case .speechProvider:
@@ -520,6 +553,11 @@ struct OnboardingWindow: View {
             restartButton
         } else if blocker == .finishing {
             finishingLabel
+        } else if blocker == .speechRecognition {
+            Button(speechRecognition == .denied ? "Open System Settings" : "Allow Speech Recognition", action: fixSpeechRecognition)
+                .buttonStyle(.sophiiePrimary)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
         } else if let fix = blocker.step {
             Button("Allow \(fix.title)") { go(to: fix) }
                 .buttonStyle(.sophiiePrimary)
@@ -528,6 +566,19 @@ struct OnboardingWindow: View {
             Button(blocker == .shortcut ? "Pick a Shortcut in Settings" : "Open Providers") { openSettings(tab: tab) }
                 .buttonStyle(.sophiiePrimary)
                 .controlSize(.large)
+        }
+    }
+
+    /// Asks macOS the first time; after a refusal only System Settings can
+    /// turn it on, and the window re-reads it when Whispur is back in front.
+    private func fixSpeechRecognition() {
+        if speechRecognition == .denied {
+            NSWorkspace.shared.open(SpeechRecognitionAccess.settingsURL)
+            return
+        }
+        Task { @MainActor in
+            let answer = await SpeechRecognitionAccess.request()
+            withSophiieAnimation { speechRecognition = answer }
         }
     }
 
@@ -793,8 +844,10 @@ private struct TryItPanel: View {
     private typealias Palette = SophiieTheme.Palette
 
     @ObservedObject var pipeline: DictationPipeline
+    @ObservedObject var parakeetModel: ParakeetModelManager
     @ObservedObject var session: TryItSession
     let prompt: String
+    var fieldLines = 3
 
     @FocusState private var focused: Bool
 
@@ -803,7 +856,7 @@ private struct TryItPanel: View {
             TextField(prompt, text: $session.text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 16))
-                .lineLimit(3, reservesSpace: true)
+                .lineLimit(fieldLines, reservesSpace: true)
                 .focused($focused)
                 .padding(14)
                 .frame(width: 440)
@@ -842,7 +895,7 @@ private struct TryItPanel: View {
                     .font(SophiieTheme.Typography.caption)
                     .foregroundStyle(Palette.muted)
             case let .error(message):
-                Label(message, systemImage: "exclamationmark.triangle")
+                Label(failureMessage(message), systemImage: "exclamationmark.triangle")
                     .font(SophiieTheme.Typography.caption)
                     .foregroundStyle(Palette.warning)
                     .lineLimit(1)
@@ -858,5 +911,58 @@ private struct TryItPanel: View {
     private var isDone: Bool {
         if case .done = pipeline.phase { return true }
         return false
+    }
+
+    /// A failure from Apple standing in for Parakeet reads as the download
+    /// still running, not as Apple's raw error.
+    private func failureMessage(_ message: String) -> String {
+        guard pipeline.lastRoute == STTRoute(provider: .apple, fallbackFrom: .parakeet) else { return message }
+        return TryItSpeechStatus.failure(for: parakeetModel.downloadState) ?? message
+    }
+}
+
+/// Under the Try it field: Apple is transcribing until Parakeet's model is
+/// here, how far the download is, and Retry or Download when it stalled.
+private struct TryItSpeechLine: View {
+    private typealias Palette = SophiieTheme.Palette
+
+    @ObservedObject var model: ParakeetModelManager
+
+    var body: some View {
+        let state = model.downloadState
+        HStack(spacing: 6) {
+            Image(systemName: symbol(state))
+                .foregroundStyle(model.isInstalled ? Palette.success : Palette.muted)
+            Text(TryItSpeechStatus.line(for: state))
+                .font(SophiieTheme.Typography.caption)
+                .foregroundStyle(Palette.inkSecondary)
+                .monospacedDigit()
+                .contentTransition(.numericText())
+            if let action = action(state) {
+                Button(action, action: { model.download() })
+                    .buttonStyle(.plain)
+                    .font(SophiieTheme.Typography.captionStrong)
+                    .foregroundStyle(Palette.interactive)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .sophiieAnimation(value: state)
+    }
+
+    private func symbol(_ state: ParakeetModelManager.DownloadState) -> String {
+        switch state {
+        case .installed: "checkmark.circle.fill"
+        case .failed: "exclamationmark.triangle"
+        case .waitingForNetwork: "wifi.exclamationmark"
+        case .downloading, .notDownloaded: "arrow.down.circle"
+        }
+    }
+
+    private func action(_ state: ParakeetModelManager.DownloadState) -> String? {
+        switch state {
+        case .failed: "Retry"
+        case .waitingForNetwork, .notDownloaded: "Download"
+        case .downloading, .installed: nil
+        }
     }
 }

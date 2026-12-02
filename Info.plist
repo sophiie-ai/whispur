@@ -37,7 +37,7 @@
 	<key>NSSupportsAutomaticTermination</key>
 	<true/>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Whispur uses Apple's speech recognition when you choose the on-device Apple provider for local dictation.</string>
+	<string>Whispur uses Apple's on-device speech recognition for local dictation: when you choose the Apple provider, and while the Parakeet model downloads.</string>
 	<key>SUFeedURL</key>
 	<string>https://whispur.app/appcast.xml</string>
 	<key>SUPublicEDKey</key>
