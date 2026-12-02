@@ -68,6 +68,12 @@ final class DictationPipeline: ObservableObject {
     /// selection transcribes with Apple on-device (`STTRoute`). Injectable
     /// for tests.
     var parakeetInstalled: () -> Bool = { ParakeetModelLocation.isInstalled(.current) }
+    /// Whether Parakeet's model is already in memory. Injectable for tests.
+    var parakeetLoaded: () -> Bool = { ParakeetEngine.shared.isResident }
+    /// This transcription loads Parakeet's model first (the user dictated
+    /// before the warm-up finished), which takes seconds the first time on
+    /// a Mac. The overlay says so instead of a long, unexplained wait.
+    @Published private(set) var preparingOnDeviceModel = false
     /// The provider that transcribed the current (or latest) recording in a
     /// batch request. Nil while nothing has been sent, and for a streamed
     /// transcript, which always comes from `selectedSTT`.
@@ -267,6 +273,7 @@ final class DictationPipeline: ObservableObject {
         case .normalizingAudio:
             return "Converting the captured audio to 16 kHz mono WAV."
         case .transcribing:
+            if preparingOnDeviceModel { return "Getting Parakeet ready\u{2026}" }
             let provider = lastRoute?.provider ?? selectedSTT
             return provider.runsOnDevice
                 ? "Transcribing on this Mac with \(provider.displayName)."
@@ -899,6 +906,7 @@ final class DictationPipeline: ObservableObject {
         defer { finishAfterNormalizing(normalization, dictationID: dictationID) }
         lastRoute = nil
         transcribedOffline = false
+        preparingOnDeviceModel = false
         let transcriptionStarted = ContinuousClock.now
 
         do {
@@ -1408,6 +1416,7 @@ final class DictationPipeline: ObservableObject {
         // live one owns `lastRoute`.
         if updatesPhase {
             lastRoute = route
+            preparingOnDeviceModel = route.provider == .parakeet && !parakeetLoaded()
             phase = .transcribing
         }
         guard let sttProvider = sttProviderOverride?(route.provider) ?? registry.makeSTTProvider(for: route.provider) else {
@@ -1445,6 +1454,7 @@ final class DictationPipeline: ObservableObject {
         let fallback = STTRoute(provider: .parakeet, fallbackFrom: route.provider, afterNetworkFailure: true)
         logger.notice("\(route.provider.rawValue, privacy: .public) unreachable (\(error.localizedDescription, privacy: .public)); transcribing with Parakeet")
         lastRoute = fallback
+        preparingOnDeviceModel = !parakeetLoaded()
         let started = ContinuousClock.now
         do {
             let text = try await transcribe(with: parakeet, route: fallback, wavURL: wavURL, initial: nil)
@@ -1454,6 +1464,7 @@ final class DictationPipeline: ObservableObject {
         } catch {
             if !(error is CancellationError) { reportOnDevice(fallback, since: started, text: nil, error: error) }
             lastRoute = route
+            preparingOnDeviceModel = false
             return nil
         }
     }

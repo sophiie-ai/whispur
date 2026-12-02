@@ -173,6 +173,70 @@ final class ParakeetTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
     }
 
+    // MARK: - Background work around a dictation
+
+    func testDictationHoldsWarmUpAndDownloadUntilIdle() {
+        var hold = ParakeetDictationHold()
+        XCTAssertFalse(hold.setDictationActive(false), "Idle to idle changes nothing")
+        XCTAssertTrue(hold.setDictationActive(true))
+        XCTAssertFalse(hold.setDictationActive(true))
+
+        let paused = ParakeetDictationHold.HeldDownload(priority: .utility, automatic: true, fraction: 0.4, isPreparing: false)
+        hold.holdDownload(paused)
+        hold.holdWarm()
+        XCTAssertTrue(hold.hasHeldWork)
+        XCTAssertEqual(hold.takeResumable(), [], "Nothing resumes while the dictation runs")
+
+        XCTAssertTrue(hold.setDictationActive(false))
+        XCTAssertEqual(hold.takeResumable(), [.download(paused), .warm])
+        XCTAssertFalse(hold.hasHeldWork)
+        XCTAssertEqual(hold.takeResumable(), [], "Each held item resumes once")
+    }
+
+    func testCancelledWorkIsNotResumed() {
+        var hold = ParakeetDictationHold()
+        _ = hold.setDictationActive(true)
+        hold.holdDownload(.init(priority: nil, automatic: false, fraction: 0.1, isPreparing: false))
+        hold.holdWarm()
+        hold.dropDownload()
+        hold.dropWarm()
+        _ = hold.setDictationActive(false)
+        XCTAssertEqual(hold.takeResumable(), [])
+    }
+
+    func testResumedDownloadKeepsItsPlaceOnTheBar() {
+        let tracker = DownloadProgressTracker(fraction: 0.6, isPreparing: false)
+        let restart = tracker.record(.init(fractionCompleted: 0.05, phase: .downloading(completedFiles: 0, totalFiles: 20)))
+        XCTAssertEqual(restart.fraction, 0.6)
+        XCTAssertFalse(restart.isPreparing)
+    }
+
+    @MainActor
+    func testWarmUpWaitsForTheDictationToFinish() async throws {
+        let spec = ParakeetModelSpec.ultra
+        let manager = ParakeetModelManager(spec: spec, modelsDirectory: scratch, engine: ParakeetEngine())
+        manager.resumeDelay = .zero
+        let directory = ParakeetModelLocation.directory(for: spec, in: scratch)
+        for bundle in ["Preprocessor.mlmodelc", "Encoder.mlmodelc", "Decoder.mlmodelc", "JointDecisionv3.mlmodelc"] {
+            try FileManager.default.createDirectory(at: directory.appendingPathComponent(bundle), withIntermediateDirectories: true)
+        }
+        try Data(repeating: 1, count: 4096).write(to: directory.appendingPathComponent("parakeet_v3_vocab.json"))
+        try Data("{}".utf8).write(to: directory.appendingPathComponent("parakeet_vocab.json"))
+        manager.refresh()
+        XCTAssertTrue(manager.isInstalled)
+
+        manager.dictationChanged(active: true)
+        manager.warm()
+        XCTAssertEqual(manager.loadState, .unloaded, "No load starts mid-dictation")
+
+        manager.dictationChanged(active: false)
+        for _ in 0 ..< 100 where manager.loadState == .unloaded {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotEqual(manager.loadState, .unloaded, "The deferred warm-up starts once idle")
+        manager.unload()
+    }
+
     // MARK: - Real model (opt-in)
 
     /// Runs the downloaded model end to end through `ParakeetSTT`. Skipped

@@ -143,6 +143,39 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
     }
 
+    /// Set once the input path has been touched, by a warm-up or a real
+    /// start. Only read and written on `controlQueue`.
+    private var inputPathWarmed = false
+
+    /// Loads the input side of the audio stack once, so the first recording
+    /// after the microphone is granted doesn't pay for it: the audio
+    /// frameworks and the device's HAL plug-in, the input node for the
+    /// current device, its format, and the engine's render resources.
+    ///
+    /// The engine is prepared, never started, so the input device doesn't
+    /// run, nothing is recorded and macOS shows no microphone-in-use
+    /// indicator. Runs on `controlQueue`, so a real start that arrives
+    /// meanwhile waits for it rather than racing it. No-op without
+    /// microphone access, after the first call, and once a recording has
+    /// run.
+    func warmUpInputPath() {
+        guard startEngineForTesting == nil else { return }
+        controlQueue.async { [self] in
+            guard !inputPathWarmed, !isRecording else { return }
+            inputPathWarmed = true
+            guard Self.hasMicrophoneAccess, AVCaptureDevice.default(for: .audio) != nil else { return }
+            let started = ProcessInfo.processInfo.systemUptime
+            let engine = AVAudioEngine()
+            let inputNode = engine.inputNode
+            applyPreferredInputDevice(to: inputNode)
+            let format = inputNode.outputFormat(forBus: 0)
+            engine.prepare()
+            engine.reset()
+            let elapsed = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+            logger.notice("Input path warmed in \(elapsed, privacy: .public) ms without starting the engine. sampleRate=\(format.sampleRate, privacy: .public)")
+        }
+    }
+
     /// Take one when a start is decided, before it is scheduled; pass it to
     /// `startRecording` so a stop requested in between cancels the start.
     func startTicket() -> Int {
@@ -196,6 +229,7 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         }
 
         removeTempFile()
+        inputPathWarmed = true
 
         let engine = AVAudioEngine()
         let inputNode = engine.inputNode
