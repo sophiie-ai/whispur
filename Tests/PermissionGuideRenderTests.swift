@@ -131,6 +131,32 @@ final class PermissionGuideRenderTests: XCTestCase {
                 try render(OnboardingWindow(appState: appState, initialStep: step, usesParakeetDownload: true) {}, scheme: scheme, size: onboardingSize,
                            to: dir.appendingPathComponent("onboarding-\(name)-\(suffix).png"))
             }
+
+            // Try it while Apple fills in for Parakeet: asking for Speech
+            // Recognition first, after a refusal, then the line under the
+            // field per download state.
+            appState.hotkeyManager.setAccessibilityForRendering(.on)
+            appState.selectedSTT = .parakeet
+            appState.parakeetModel.setDownloadStateForRendering(.downloading(fraction: 0.42, isPreparing: false))
+            for (access, name) in [(SpeechRecognitionAccess.notAsked, "ask"), (.denied, "denied")] {
+                try render(OnboardingWindow(appState: appState, initialStep: .tryIt, usesParakeetDownload: true, speechRecognition: access) {},
+                           scheme: scheme, size: onboardingSize,
+                           to: dir.appendingPathComponent("onboarding-try-it-speech-\(name)-\(suffix).png"))
+            }
+            let fallbackStates: [(ParakeetModelManager.DownloadState, String)] = [
+                (.downloading(fraction: 0.42, isPreparing: false), "42"),
+                (.waitingForNetwork, "waiting"),
+                (.failed("The network connection was lost."), "failed"),
+                (.installed(bytesOnDisk: 632_000_000), "ready"),
+            ]
+            for (state, name) in fallbackStates {
+                appState.parakeetModel.setDownloadStateForRendering(state)
+                try render(OnboardingWindow(appState: appState, initialStep: .tryIt, usesParakeetDownload: true, speechRecognition: .granted) {},
+                           scheme: scheme, size: onboardingSize,
+                           to: dir.appendingPathComponent("onboarding-try-it-fallback-\(name)-\(suffix).png"))
+            }
+            appState.selectedSTT = .apple
+            appState.hotkeyManager.setAccessibilityForRendering(savedAccessibility)
             appState.parakeetModel.setDownloadStateForRendering(savedDownload)
             appState.setMicrophoneAccessForRendering(savedMicrophone)
         }

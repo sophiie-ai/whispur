@@ -99,6 +99,17 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertNil(TryItBlocker.finishing.settingsTab)
     }
 
+    func testSpeechRecognitionIsAskedOnTryItAfterTheGrantsAndBeforeLeavingForSettings() {
+        XCTAssertEqual(TryItBlocker.first(microphone: true, accessibility: true, needsSpeechRecognition: true, hasShortcut: true, speechConfigured: true), .speechRecognition)
+        // The window fixes it in place, so it comes before the shortcut, which sends the user to Settings.
+        XCTAssertEqual(TryItBlocker.first(microphone: true, accessibility: true, needsSpeechRecognition: true, hasShortcut: false, speechConfigured: true), .speechRecognition)
+        XCTAssertEqual(TryItBlocker.first(microphone: true, accessibility: true, finishing: true, needsSpeechRecognition: true, hasShortcut: true, speechConfigured: true), .finishing)
+        XCTAssertEqual(TryItBlocker.first(microphone: false, accessibility: true, needsSpeechRecognition: true, hasShortcut: true, speechConfigured: true), .microphone)
+        XCTAssertNil(TryItBlocker.first(microphone: true, accessibility: true, needsSpeechRecognition: false, hasShortcut: true, speechConfigured: true))
+        XCTAssertNil(TryItBlocker.speechRecognition.step)
+        XCTAssertNil(TryItBlocker.speechRecognition.settingsTab)
+    }
+
     func testReadyOnlySaysAllSetOnceTheShortcutIsListeningAndHeard() {
         func readiness(mic: Bool = true, _ status: AccessibilityStatus, speech: Bool = true, heard: Bool = true) -> OnboardingReadiness {
             OnboardingReadiness.resolve(microphone: mic, accessibility: status, speechConfigured: speech, shortcutHeard: heard)
