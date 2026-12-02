@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Foundation
 import os
 
@@ -8,6 +9,7 @@ private let logger = Logger(subsystem: "ai.sophiie.whispur", category: "TextInje
 enum TextInjector {
     static func paste(_ text: String, preserveClipboard: Bool = true) async {
         let pasteboard = NSPasteboard.general
+        let pasteKey = await KeyboardLayout.keyCode(forCommandShortcut: "v", fallback: CGKeyCode(kVK_ANSI_V))
 
         // Snapshot the current clipboard in parallel with the key-release
         // wait. The two are independent, and snapshotting takes ~1–5 ms, so
@@ -43,7 +45,7 @@ enum TextInjector {
         }
 
         // Simulate Cmd+V
-        simulatePaste()
+        simulatePaste(keyCode: pasteKey)
 
         // Restore clipboard after 150ms (only if nothing else modified it)
         if preserveClipboard, let savedItems {
@@ -92,14 +94,14 @@ enum TextInjector {
         logger.warning("Key release wait timed out after 500ms")
     }
 
-    private static func simulatePaste() {
+    private static func simulatePaste(keyCode: CGKeyCode) {
         let source = CGEventSource(stateID: .hidSystemState)
 
-        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: true) // V key
+        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
         keyDown?.flags = .maskCommand
         keyDown?.post(tap: .cgSessionEventTap)
 
-        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: false)
+        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
         keyUp?.flags = .maskCommand
         keyUp?.post(tap: .cgSessionEventTap)
 
