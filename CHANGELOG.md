@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.37.3](https://github.com/sophiie-ai/whispur/compare/v0.37.2...v0.37.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **paste:** keep the transcript on the clipboard until slow apps have read it ([#163](https://github.com/sophiie-ai/whispur/issues/163)) ([ff7cf83](https://github.com/sophiie-ai/whispur/commit/ff7cf830077775869d53563f1ad5ffddb4387042))
+
 ## [0.37.2](https://github.com/sophiie-ai/whispur/compare/v0.37.1...v0.37.2) (2026-12-02)
 
 
