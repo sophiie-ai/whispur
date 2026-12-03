@@ -144,6 +144,7 @@ private struct ActivityEntry: View {
     let onAddToVocabulary: (() -> Void)?
 
     @State private var isExpanded: Bool
+    @State private var copied = false
 
     init(
         item: PipelineResult,
@@ -203,6 +204,7 @@ private struct ActivityEntry: View {
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .contextMenu {
                 if !item.isNoSpeech {
+                    Button("Copy Text", action: copyText)
                     Button("Mark as Wrong…", action: onMarkWrong)
                     if let onAddToVocabulary {
                         Button("Add to Vocabulary…", action: onAddToVocabulary)
@@ -243,6 +245,9 @@ private struct ActivityEntry: View {
                                 PreferenceBadge(title: "Used raw", tone: .neutral)
                             }
                             Spacer(minLength: 8)
+                            TextAction(title: copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc", action: copyText)
+                                .fixedSize()
+                                .help("Copy the text Whispur pasted for this dictation")
                             if let onAddToVocabulary {
                                 TextAction(title: "Add word", systemImage: "character.book.closed", action: onAddToVocabulary)
                                     .fixedSize()
@@ -277,6 +282,12 @@ private struct ActivityEntry: View {
     private var headline: String {
         if item.isNoSpeech, let anomaly = item.anomaly { return anomaly.summary }
         return item.usedRawAt == nil ? item.cleanedText : item.rawTranscript
+    }
+
+    private func copyText() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(headline, forType: .string)
+        copied = true
     }
 
     /// Why the dictation looks wrong, and Play / Transcribe again while its
