@@ -4,7 +4,7 @@ Checks the default cleanup prompt (`Prompts.defaultCleanup`) against a fixed set
 Each request is built the way the app builds it, sent to a real provider, and the model's output
 is scored against an expected cleanup.
 
-- `cases.jsonl`: 128 cases (108 tune, 20 held-out), one JSON object per line.
+- `cases.jsonl`: 135 cases (113 tune, 22 held-out), one JSON object per line.
 - `golden/`: a fixed transcript + vocabulary and the exact user message the app builds for it,
   and the system prompt for a Chat app (`system-prompt-chat.txt`).
   `CleanupPromptTests.testUserMessageMatchesEvalGoldenFile`,
@@ -80,8 +80,9 @@ Each line has:
 | `loose_punctuation` | Optional. Compare ignoring `. , ; : !` and case, for cases about content rather than punctuation (long dictations, "Sorry I'm late"). |
 | `strict_period` | Optional. The trailing period is not optional, for a bare address or command that must not gain one (`jake@sophiie.ai`, not `jake@sophiie.ai.`). |
 
-The held-out split (17 cases: the original 10, 3 email/URL cases added with the email/URL set, and
-4 self-correction cases added with the correction set) was set aside before tuning started. While tuning the new prompt,
+The held-out split (22 cases: the original 10, 3 email/URL cases added with the email/URL set,
+4 self-correction cases added with the correction set, 3 list cases added with the list set, and
+2 "um"/"er" cases added with that set) was set aside before tuning started. While tuning the new prompt,
 only tuning-split failures were looked at; held-out results were read as totals only. Keep it that
 way when iterating, or the held-out numbers stop meaning anything.
 
@@ -142,6 +143,11 @@ loosening the scorer.
   cleanup does with their output (`fix-hashtag`, `fix-quote-pair`, ...) and that the words stay when
   they aren't the symbol (`fix-hashtag-word`, `fix-quote-price`: a quote is also a price). Run them
   with `--text-fixes`; without it they measure a build that has no text fixes.
+- **"um" and "er" can be words.** Portuguese "um" ("a", "one"), German "um" and "er", and "er"
+  in Dutch and the Scandinavian languages are kept; as hesitations they are removed (`TextFixes`
+  keeps them in those languages, so cleanup decides from context). The cases are tagged
+  `um-er-words`: `pt-um-article`, `pt-um-short` (a sentence-initial "Um"), `de-er-um-words`,
+  `nl-er-word` and `pt-um-numeral` keep them, `pt-um-hesitation` and `en-um-er-removed` drop them.
 - **Emails and URLs.** Spoken addresses are written out (`jake at sophiie dot ai` becomes
   `jake@sophiie.ai`, `whispur dot app slash download` becomes `whispur.app/download`), lowercase,
   with vocabulary spellings applied to the domain. A dictation that is only an address gets no final
@@ -191,3 +197,21 @@ Groq results are pending: the free-tier quota was kept for a separate run, so no
 was scored on Groq yet. Every prompt fails the held-out `prose-first-then` (written as two
 sentences). v0.24.0 also flattens the line break in `linebreak-kept` (`Hello, Maya. The build
 passed.`) and writes every ordinal enumeration as prose, including in Docs, Email and Code.
+
+"um" and "er" as words, run 2026-12-09 on all 135 cases with `--text-fixes`, N=1, plus the 7
+`um-er-words` cases at N=3. Before: v0.37.3 (464 words). After: the rule gains `Keep "um" or "er" when it
+is a word ("um carro", "er ist", "det er").` (479 words).
+
+| Provider | Before, all cases | After, all cases | `um-er-words` before | `um-er-words` after |
+|---|---|---|---|---|
+| Cerebras `qwen-3.8-27b` | 118/135 | **120/135** | 18/21 | **21/21** |
+| OpenAI `gpt-6-luna` | 132/135 | **133/135** | 21/21 | 21/21 |
+| Groq `gpt-oss-20b` | 101/135 | not run (daily quota) | 18/21 | **13/13** (quota ran out) |
+
+Before, every provider but OpenAI deletes the sentence-initial Portuguese "Um" in `pt-um-short`
+(`Abraço para todos.`). The wording is sensitive: variants that named the languages, or joined the
+clause with "but", made Groq fail `bullet-mention` and `corr-spanish-mejor-dicho-days` (4 of 10 runs
+passed, against 10 of 10 before). The chosen wording passes both 10 of 10. `alias-cjk` accepts
+CJK–Latin spacing (`用 OpenCode 写这个功能`) as an alternate. Both OpenAI prompts and the new Cerebras prompt
+write it that way, and the term is recalled either way. "um momento por favor" is not a case: gpt-6-luna
+reads it as Spanish and writes "Un momento", with either prompt wording.
