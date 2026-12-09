@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Foundation
 import os
 
@@ -69,6 +70,7 @@ enum TextInjector {
     /// Returns right after Cmd+V; the clipboard restore runs later on its own.
     static func paste(_ text: String, preserveClipboard: Bool = true) async {
         let pasteboard = NSPasteboard.general
+        let pasteKey = KeyboardLayout.keyCode(forCommandShortcut: "v", fallback: CGKeyCode(kVK_ANSI_V))
 
         // A restore still waiting from the previous paste would put back
         // the clipboard this paste is about to snapshot as the "previous"
@@ -117,7 +119,7 @@ enum TextInjector {
         }
 
         // Simulate Cmd+V
-        simulatePaste()
+        simulatePaste(keyCode: pasteKey)
 
         if let savedItems {
             scheduleRestore(savedItems, pasteChangeCount: pasteChangeCount)
@@ -178,14 +180,14 @@ enum TextInjector {
         logger.warning("Key release wait timed out after 500ms")
     }
 
-    private static func simulatePaste() {
+    private static func simulatePaste(keyCode: CGKeyCode) {
         let source = CGEventSource(stateID: .hidSystemState)
 
-        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: true) // V key
+        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
         keyDown?.flags = .maskCommand
         keyDown?.post(tap: .cgSessionEventTap)
 
-        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 0x09, keyDown: false)
+        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
         keyUp?.flags = .maskCommand
         keyUp?.post(tap: .cgSessionEventTap)
 
