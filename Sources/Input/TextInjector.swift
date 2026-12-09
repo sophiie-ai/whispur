@@ -70,7 +70,7 @@ enum TextInjector {
     /// Returns right after Cmd+V; the clipboard restore runs later on its own.
     static func paste(_ text: String, preserveClipboard: Bool = true) async {
         let pasteboard = NSPasteboard.general
-        let pasteKey = await KeyboardLayout.keyCode(forCommandShortcut: "v", fallback: CGKeyCode(kVK_ANSI_V))
+        let pasteKey = KeyboardLayout.keyCode(forCommandShortcut: "v", fallback: CGKeyCode(kVK_ANSI_V))
 
         // A restore still waiting from the previous paste would put back
         // the clipboard this paste is about to snapshot as the "previous"
