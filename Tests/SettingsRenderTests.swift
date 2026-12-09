@@ -269,6 +269,9 @@ final class SettingsRenderTests: XCTestCase {
         // reads like real speech.
         items[0].rawTranscript = "um can we push the design review to thursday afternoon so everyone can see the new onboarding flow first"
         items[0].usedRawAt = now
+        // Extra badges so the expanded footer shows its widest case.
+        items[0].sttFallbackFrom = .mistral
+        items[0].style = .codeAware
         // One marked as wrong already.
         let evalCases = MyEvalCaseStore(fileURL: scratch.appendingPathComponent("MyEvalCases.jsonl"))
         evalCases.append(MyEvalCase(
