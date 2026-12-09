@@ -11,6 +11,8 @@ struct DictionarySettingsView: View {
     @State private var filter: VocabularyStore.Filter = .all
     @State private var draft = ""
     @State private var duplicateNotice: String?
+    /// The term just added: its row opens asking how it gets misheard.
+    @State private var justAdded: VocabularyTerm.ID?
     @FocusState private var focus: Field?
 
     private enum Field {
@@ -37,6 +39,8 @@ struct DictionarySettingsView: View {
                 searchField
                 FilterChips(selection: $filter)
             }
+            .onChange(of: query) { _, _ in justAdded = nil }
+            .onChange(of: filter) { _, _ in justAdded = nil }
 
             SettingsSection("Terms") {
                 SettingsCard {
@@ -54,10 +58,12 @@ struct DictionarySettingsView: View {
                             TermRow(
                                 term: term,
                                 isCommonWord: CommonWords.isCommon,
+                                suggestions: vocabulary.suggestedAliases(for: term),
                                 onRemove: { vocabulary.remove(id: term.id) },
                                 onAddAlias: { vocabulary.addAlias($0, to: term.id) },
                                 onRemoveAlias: { vocabulary.removeAlias($0, from: term.id) },
-                                onAlwaysReplace: { vocabulary.setAlwaysReplace($0, for: term.id) }
+                                onAlwaysReplace: { vocabulary.setAlwaysReplace($0, for: term.id) },
+                                startsAdding: term.id == justAdded
                             )
                         }
                     }
@@ -150,10 +156,13 @@ struct DictionarySettingsView: View {
         if vocabulary.add(cleaned) {
             draft = ""
             duplicateNotice = nil
+            // The new row takes focus for its "Heard as" field.
+            justAdded = vocabulary.terms.first?.id
+            focus = nil
         } else {
             duplicateNotice = "\u{201C}\(cleaned)\u{201D} is already in your dictionary."
+            focus = .add
         }
-        focus = .add
     }
 }
 
@@ -162,11 +171,15 @@ struct TermRow: View {
 
     let term: VocabularyTerm
     let isCommonWord: (String) -> Bool
+    /// Likely "heard as" spellings, offered as one-click chips while the
+    /// term has none.
+    var suggestions: [String] = []
     let onRemove: () -> Void
     let onAddAlias: (String) -> Bool
     let onRemoveAlias: (String) -> Void
     let onAlwaysReplace: (Bool) -> Void
-    /// Opens with the "Heard as" field showing (renders).
+    /// Opens with the "Heard as" field showing and focused: a term just
+    /// added, or a render.
     var startsAdding = false
 
     @State private var isAdding = false
@@ -208,14 +221,16 @@ struct TermRow: View {
                 }
                 if term.aliases.isEmpty, !isAdding {
                     Button(action: startAdding) {
-                        Image(systemName: "ear")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Palette.muted)
-                            .frame(width: 22, height: 22)
-                            .contentShape(Rectangle())
+                        Label("Heard as", systemImage: "plus")
+                            .font(.system(size: 11.5, weight: .medium))
+                            .foregroundStyle(Palette.interactive)
+                            .padding(.horizontal, 8)
+                            .frame(height: 24)
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .help("Add how \(term.text) gets misheard")
+                    .fixedSize()
+                    .help("Tell Whispur what it writes instead of \(term.text)")
                     .accessibilityLabel("Add a heard-as spelling for \(term.text)")
                 }
                 Button(action: onRemove) {
@@ -229,6 +244,12 @@ struct TermRow: View {
                 .help("Remove \(term.text)")
                 .accessibilityLabel("Remove \(term.text)")
             }
+            if term.aliases.isEmpty, isAdding {
+                Text("What does Whispur write instead of \(term.text)?")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Palette.inkSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if !term.aliases.isEmpty || isAdding {
                 heardAsRow
             }
@@ -237,7 +258,8 @@ struct TermRow: View {
             }
         }
         .padding(.vertical, 8)
-        .onAppear { if startsAdding { isAdding = true } }
+        .onAppear { if startsAdding { startAdding() } }
+        .onChange(of: startsAdding) { _, starts in if starts { startAdding() } }
     }
 
     private var heardAsRow: some View {
@@ -254,7 +276,7 @@ struct TermRow: View {
                 )
             }
             if isAdding {
-                TextField("Misheard as", text: $draft, prompt: Text("Misheard as\u{2026}").foregroundStyle(Palette.muted))
+                TextField("Misheard as", text: $draft, prompt: Text(fieldPrompt).foregroundStyle(Palette.muted))
                     .textFieldStyle(.plain)
                     .font(.system(size: 12))
                     .frame(width: 130)
@@ -264,9 +286,21 @@ struct TermRow: View {
                     .overlay(Capsule().inset(by: 0.5).strokeBorder(Palette.highlight.opacity(0.55), lineWidth: 1))
                     .focused($fieldFocused)
                     .onSubmit(commit)
-                    .onChange(of: fieldFocused) { _, focused in if !focused { commit() } }
+                    .onChange(of: fieldFocused) { _, focused in
+                        // An empty field stays open next to suggestions, so a
+                        // click on one that takes focus still lands.
+                        if !focused, !(draft.isEmpty && !suggestions.isEmpty) { commit() }
+                    }
                     .onExitCommand { isAdding = false; draft = "" }
                     .accessibilityLabel("Add a spelling \(term.text) is heard as")
+                ForEach(suggestions, id: \.self) { suggestion in
+                    SuggestionChip(text: suggestion) {
+                        if onAddAlias(suggestion) {
+                            draft = ""
+                            isAdding = false
+                        }
+                    }
+                }
             } else if term.aliases.count < VocabularyTerm.aliasLimit {
                 Button(action: startAdding) {
                     Label("Add", systemImage: "plus")
@@ -306,9 +340,15 @@ struct TermRow: View {
         return "\(quoted) \(noun): cleanup fixes \(ambiguous.count == 1 ? "it" : "them") only when the sentence is about \(term.text)."
     }
 
+    private var fieldPrompt: String {
+        guard term.aliases.isEmpty, let example = suggestions.first else { return "Misheard as\u{2026}" }
+        return "e.g. \(example)"
+    }
+
     private func startAdding() {
         isAdding = true
-        fieldFocused = true
+        // The field exists only once `isAdding` has rendered.
+        DispatchQueue.main.async { fieldFocused = true }
     }
 
     private func commit() {
@@ -358,6 +398,30 @@ private struct AliasChip: View {
         .help(isAmbiguous
               ? "An ordinary word or name: cleanup replaces it only when the sentence is about the term."
               : "Replaced in code on every dictation, cleanup on or off.")
+    }
+}
+
+/// A likely "heard as" spelling: one click adds it.
+private struct SuggestionChip: View {
+    private typealias Palette = SophiieTheme.Palette
+
+    let text: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Label(text, systemImage: "plus")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Palette.interactive)
+                .lineLimit(1)
+                .padding(.horizontal, 9)
+                .frame(height: 24)
+                .background(Palette.surfaceSelected, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .help("Add \u{201C}\(text)\u{201D} as a heard-as spelling")
+        .accessibilityLabel("Add suggested spelling \(text)")
     }
 }
 

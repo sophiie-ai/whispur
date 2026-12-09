@@ -9,6 +9,7 @@ struct AddToVocabularySheet: View {
 
     let item: PipelineResult
     let isCommonWord: (String) -> Bool
+    let isSpelled: (String) -> Bool
     let onSave: (_ term: String, _ heardAs: String) -> Void
     let onCancel: () -> Void
 
@@ -18,11 +19,13 @@ struct AddToVocabularySheet: View {
     init(
         item: PipelineResult,
         isCommonWord: @escaping (String) -> Bool = CommonWords.isCommon,
+        isSpelled: @escaping (String) -> Bool = CommonWords.isSpelled,
         onSave: @escaping (_ term: String, _ heardAs: String) -> Void,
         onCancel: @escaping () -> Void
     ) {
         self.item = item
         self.isCommonWord = isCommonWord
+        self.isSpelled = isSpelled
         self.onSave = onSave
         self.onCancel = onCancel
         let suggestion = HeardAsSuggestion.from(raw: item.rawTranscript, cleaned: item.cleanedText)
@@ -85,7 +88,7 @@ struct AddToVocabularySheet: View {
             }
 
             if canSave {
-                Label(outcome, systemImage: isAmbiguous ? "sparkles" : "checkmark.circle")
+                Label(outcome, systemImage: isAmbiguous && !isRespelledName ? "sparkles" : "checkmark.circle")
                     .font(.system(size: 12))
                     .foregroundStyle(Palette.inkSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -111,10 +114,17 @@ struct AddToVocabularySheet: View {
         !VocabularyAliasPlan.isClearCut(alias: cleanedHeardAs, term: cleanedTerm, isCommonWord: isCommonWord)
     }
 
+    private var isRespelledName: Bool {
+        MisheardSpellings.isRespelledName(cleanedHeardAs, of: cleanedTerm, isSpelled: isSpelled)
+    }
+
     /// What will happen to the spelling once it's saved.
     private var outcome: String {
         let heard = "\u{201C}\(cleanedHeardAs)\u{201D}"
         let written = "\u{201C}\(cleanedTerm)\u{201D}"
+        if isAmbiguous, isRespelledName {
+            return "\(heard) is a name spelled close to \(written), so Always replace starts on: Whispur will write \(written) every time. Turn it off in Dictionary to leave it to context."
+        }
         if isAmbiguous {
             return "\(heard) is also an ordinary word or name, so cleanup writes \(written) only when the sentence is about it. Turn on Always replace in Dictionary to change it every time."
         }

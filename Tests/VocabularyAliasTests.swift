@@ -190,11 +190,94 @@ final class VocabularyAliasStoreTests: XCTestCase {
         XCTAssertEqual(store.terms.count, 1)
     }
 
+    func testARespelledNameStartsAlwaysReplaceOnBothAddPaths() {
+        let store = VocabularyStore(defaults: defaults)
+        store.add("Sophiie")
+        XCTAssertTrue(store.addAlias("Sophie", to: store.terms[0].id))
+        XCTAssertTrue(store.terms[0].alwaysReplace)
+
+        XCTAssertTrue(store.addAlias("Candice", toTerm: "Candiie"), "Activity's Add to vocabulary")
+        XCTAssertTrue(store.terms[0].alwaysReplace)
+
+        store.add("Whispur")
+        XCTAssertTrue(store.addAlias("Whisper", to: store.terms[0].id))
+        XCTAssertFalse(store.terms[0].alwaysReplace, "An ordinary word stays with cleanup")
+        XCTAssertTrue(store.addAlias("Wispher", toTerm: "Whispur"))
+        XCTAssertFalse(store.terms[0].alwaysReplace)
+    }
+
+    func testARespelledNameLeavesAlwaysReplaceOffNextToAnOrdinaryWord() {
+        let store = VocabularyStore(defaults: defaults)
+        store.add("Sophiie")
+        let id = store.terms[0].id
+        store.addAlias("soapy", to: id)
+        store.addAlias("Sophie", to: id)
+        XCTAssertFalse(store.terms[0].alwaysReplace, "Turning it on would replace \"soapy\" too")
+
+        store.remove(id: id)
+        store.add("Sophiie")
+        let sophiie = store.terms[0].id
+        store.addAlias("Sophie", to: sophiie)
+        store.setAlwaysReplace(false, for: sophiie)
+        store.addAlias("Sophiee", to: sophiie)
+        XCTAssertFalse(store.terms[0].alwaysReplace, "A clear-cut spelling doesn't undo the user's choice")
+    }
+
+    func testSuggestedAliasesSkipTermsAndAliasesAlreadyListed() {
+        let store = VocabularyStore(defaults: defaults)
+        store.addAlias("Sophia", toTerm: "Sofia")
+        store.add("Sophiie")
+        let guesses: (String) -> [String] = { _ in ["Sophia", "Sophie", "Sofia"] }
+        XCTAssertEqual(store.suggestedAliases(for: store.terms[0], guesses: guesses), ["Sophie"])
+        XCTAssertEqual(store.suggestedAliases(for: store.terms[1], guesses: guesses), [], "Only terms with no aliases")
+    }
+
     func testSearchFindsTermsByTheirAliases() {
         let store = VocabularyStore(defaults: defaults)
         store.addAlias("cube cuddle", toTerm: "kubectl")
         store.add("Whispur")
         XCTAssertEqual(VocabularyStore.filter(store.terms, query: "cuddle", filter: .all).map(\.text), ["kubectl"])
+    }
+}
+
+/// Which "heard as" spellings start with "Always replace", and which
+/// spelling-checker guesses are offered.
+@MainActor
+final class MisheardSpellingsTests: XCTestCase {
+    func testOnlyNamesSpelledCloseToTheTermCount() {
+        let checks: [(alias: String, term: String, expected: Bool)] = [
+            ("Sophie", "Sophiie", true),
+            ("sophie", "Sophiie", true),
+            ("Candice", "Candiie", true),
+            ("Whisper", "Whispur", false),
+            ("Hanks", "Hanx", false),
+            ("Sophie", "Sofiyanna", false),
+            ("Sophie Anne", "Sophiie Anne", false),
+            ("Sophiie", "Sophiie", false),
+        ]
+        for check in checks {
+            XCTAssertEqual(
+                MisheardSpellings.isRespelledName(check.alias, of: check.term, isSpelled: CommonWords.isSpelled),
+                check.expected, "\(check.alias) for \(check.term)"
+            )
+        }
+    }
+
+    func testSuggestionsAreCloseUnlistedGuessesClosestFirst() {
+        XCTAssertEqual(
+            MisheardSpellings.suggestions(for: "Sophiie", guesses: ["Sophia", "Sophie", "SOPHIIE", "Soph-ie", "Philosophies", "sophie"], taken: []),
+            ["Sophie", "Sophia"]
+        )
+        XCTAssertEqual(MisheardSpellings.suggestions(for: "OpenCode", guesses: ["opened", "Open Code"], taken: []), ["Open Code"])
+        XCTAssertEqual(MisheardSpellings.suggestions(for: "Sophiie", guesses: ["Sophie"], taken: ["sophie"]), [])
+        XCTAssertEqual(
+            MisheardSpellings.suggestions(for: "Hanx", guesses: ["Hans", "Hand", "Hang", "Hank", "Manx"], taken: []).count,
+            MisheardSpellings.suggestionLimit
+        )
+    }
+
+    func testTheMacSuggestsSophieForSophiie() {
+        XCTAssertTrue(CommonWords.guesses(for: "Sophiie").contains("Sophie"))
     }
 }
 
