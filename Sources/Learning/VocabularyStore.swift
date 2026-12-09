@@ -98,9 +98,13 @@ final class VocabularyStore: ObservableObject {
     @Published private(set) var terms: [VocabularyTerm] = []
 
     private let defaults: UserDefaults
+    /// Whether an exact form passes the spelling checker; decides which new
+    /// aliases start with "Always replace" on.
+    private let isSpelled: (String) -> Bool
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, isSpelled: @escaping (String) -> Bool = CommonWords.isSpelled) {
         self.defaults = defaults
+        self.isSpelled = isSpelled
         load()
     }
 
@@ -141,7 +145,9 @@ final class VocabularyStore: ObservableObject {
 
     /// Adds a "heard as" spelling to a term. Returns false when it is empty,
     /// the term itself, already listed (case-insensitively), or the term is
-    /// at `VocabularyTerm.aliasLimit`.
+    /// at `VocabularyTerm.aliasLimit`. A name spelled close to the term
+    /// ("Sophie" for "Sophiie") turns on "Always replace"
+    /// (`MisheardSpellings.startsAlwaysReplace`).
     @discardableResult
     func addAlias(_ alias: String, to id: VocabularyTerm.ID) -> Bool {
         let cleaned = Self.normalized(alias)
@@ -152,6 +158,9 @@ final class VocabularyStore: ObservableObject {
               !term.aliases.contains(where: { $0.lowercased() == key }),
               term.aliases.count < VocabularyTerm.aliasLimit
         else { return false }
+        if MisheardSpellings.startsAlwaysReplace(adding: cleaned, to: term.text, existing: term.aliases, isSpelled: isSpelled) {
+            terms[index].alwaysReplace = true
+        }
         terms[index].aliases.append(cleaned)
         save()
         return true
@@ -169,9 +178,18 @@ final class VocabularyStore: ObservableObject {
         }
         let aliasText = Self.normalized(alias)
         guard !aliasText.isEmpty, aliasText.lowercased() != cleaned.lowercased() else { return false }
-        terms.insert(VocabularyTerm(text: cleaned, source: .manual, addedAt: date, aliases: [aliasText]), at: 0)
+        let always = MisheardSpellings.startsAlwaysReplace(adding: aliasText, to: cleaned, existing: [], isSpelled: isSpelled)
+        terms.insert(VocabularyTerm(text: cleaned, source: .manual, addedAt: date, aliases: [aliasText], alwaysReplace: always), at: 0)
         save()
         return true
+    }
+
+    /// Likely "heard as" spellings for a term with none yet: the spelling
+    /// checker's close guesses that aren't already a term or an alias.
+    func suggestedAliases(for term: VocabularyTerm, guesses: (String) -> [String] = CommonWords.guesses) -> [String] {
+        guard term.aliases.isEmpty else { return [] }
+        let taken = Set(terms.flatMap { [$0.text] + $0.aliases }.map { $0.lowercased() })
+        return MisheardSpellings.suggestions(for: term.text, guesses: guesses(term.text), taken: taken)
     }
 
     func removeAlias(_ alias: String, from id: VocabularyTerm.ID) {

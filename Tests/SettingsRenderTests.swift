@@ -116,6 +116,15 @@ final class SettingsRenderTests: XCTestCase {
                 .background(SophiieTheme.Palette.surface)
                 try render(row, scheme: scheme, size: CGSize(width: 700, height: 130), to: dir.appendingPathComponent("dictionary-row-adding-\(suffix).png"))
             }
+            // A term just added: asks how it's misheard, with suggestions.
+            let added = VocabularyTerm(text: "Candiie", source: .manual, addedAt: Date())
+            let newRow = TermRow(
+                term: added, isCommonWord: CommonWords.isCommon, suggestions: appState.vocabulary.suggestedAliases(for: added),
+                onRemove: {}, onAddAlias: { _ in true }, onRemoveAlias: { _ in }, onAlwaysReplace: { _ in }, startsAdding: true
+            )
+            .padding(.horizontal, 16)
+            .background(SophiieTheme.Palette.surface)
+            try render(newRow, scheme: scheme, size: CGSize(width: 700, height: 130), to: dir.appendingPathComponent("dictionary-row-new-term-\(suffix).png"))
             // Insights before any dictation was counted.
             let emptyStats = DictationStats(fileURL: scratch.appendingPathComponent("empty-stats-\(suffix).json"))
             let emptyInsights = InsightsSettingsView(stats: emptyStats, learnsFromEdits: false)
