@@ -39,7 +39,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ai.sophiie.whispur
         PRODUCT_NAME: Whispur
-        MARKETING_VERSION: "0.37.1" # x-release-please-version
+        MARKETING_VERSION: "0.37.3" # x-release-please-version
         CURRENT_PROJECT_VERSION: "100"
         CODE_SIGN_ENTITLEMENTS: Whispur.entitlements
         ENABLE_HARDENED_RUNTIME: true
@@ -57,7 +57,7 @@ targets:
         LSApplicationCategoryType: public.app-category.productivity
         LSMinimumSystemVersion: "$(MACOSX_DEPLOYMENT_TARGET)"
         NSMicrophoneUsageDescription: "Whispur uses your microphone only when you start dictation, so it can capture speech and turn it into text."
-        NSSpeechRecognitionUsageDescription: "Whispur uses Apple's speech recognition when you choose the on-device Apple provider for local dictation."
+        NSSpeechRecognitionUsageDescription: "Whispur uses Apple's on-device speech recognition for local dictation: when you choose the Apple provider, and while the Parakeet model downloads."
         NSAccessibilityUsageDescription: "Whispur uses Accessibility access to detect the focused text field and paste your transcript back where you're typing."
         NSHumanReadableCopyright: "© 2026 Sophiie AI Pty Ltd. All rights reserved."
         NSPrincipalClass: NSApplication

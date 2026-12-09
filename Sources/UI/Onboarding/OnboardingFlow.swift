@@ -185,6 +185,10 @@ enum TryItBlocker: Equatable {
     case restart
     /// Accessibility is granted and the shortcut is still being hooked up.
     case finishing
+    /// Apple's speech recognition fills in for Parakeet while its model
+    /// downloads, and isn't allowed yet. Asked here rather than mid-way
+    /// through the first dictation.
+    case speechRecognition
     case shortcut
     case speechProvider
 
@@ -194,7 +198,7 @@ enum TryItBlocker: Equatable {
         switch self {
         case .microphone: return .microphone
         case .accessibility: return .accessibility
-        case .restart, .finishing, .shortcut, .speechProvider: return nil
+        case .restart, .finishing, .speechRecognition, .shortcut, .speechProvider: return nil
         }
     }
 
@@ -203,7 +207,7 @@ enum TryItBlocker: Equatable {
         switch self {
         case .shortcut: return .dictation
         case .speechProvider: return .providers
-        case .microphone, .accessibility, .restart, .finishing: return nil
+        case .microphone, .accessibility, .restart, .finishing, .speechRecognition: return nil
         }
     }
 
@@ -212,6 +216,7 @@ enum TryItBlocker: Equatable {
         accessibility: Bool,
         needsRestart: Bool = false,
         finishing: Bool = false,
+        needsSpeechRecognition: Bool = false,
         hasShortcut: Bool,
         speechConfigured: Bool
     ) -> TryItBlocker? {
@@ -219,6 +224,7 @@ enum TryItBlocker: Equatable {
         if !accessibility { return .accessibility }
         if needsRestart { return .restart }
         if finishing { return .finishing }
+        if needsSpeechRecognition { return .speechRecognition }
         if !hasShortcut { return .shortcut }
         if !speechConfigured { return .speechProvider }
         return nil

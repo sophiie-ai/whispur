@@ -249,6 +249,7 @@ final class AppState: ObservableObject {
             self.startFailedAudioPurge()
             self.startPermissionMonitoring()
             self.sparkleUpdater.checkForUpdatesInBackground()
+            if self.microphoneAccessGranted { self.recorder.warmUpInputPath() }
             // Low priority: the menu bar and shortcuts come first.
             if self.selectedSTT == .parakeet { self.parakeetModel.warm() }
             self.startParakeetAutoDownload()
@@ -998,8 +999,11 @@ final class AppState: ObservableObject {
     }
 
     private func applyMicrophoneStatus(_ status: AVAuthorizationStatus) {
+        let wasGranted = microphoneAccessGranted
         microphoneAccessGranted = status == .authorized
         microphoneAccessRefused = status == .denied || status == .restricted
+        // Just granted: warm the input path before the first press.
+        if microphoneAccessGranted, !wasGranted, startsServices { recorder.warmUpInputPath() }
     }
 
     private func setupHotkeys() {
@@ -1108,8 +1112,10 @@ final class AppState: ObservableObject {
                     self.shortcutSessionController.reset()
                     self.syncHotkeySessionState()
                     self.hotkeyManager.cancelWatchEnabled = false
+                    if self.startsServices { self.parakeetModel.dictationChanged(active: false) }
                 default:
                     self.hotkeyManager.cancelWatchEnabled = true
+                    if self.startsServices { self.parakeetModel.dictationChanged(active: true) }
                 }
 
                 if case .requestingMicrophonePermission = phase {

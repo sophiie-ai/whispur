@@ -28,8 +28,15 @@ actor ParakeetEngine {
     private var loadedSpec: ParakeetModelSpec?
     private var loading: (spec: ParakeetModelSpec, task: Task<(AsrManager, LoadReport), Error>)?
     private(set) var lastLoad: LoadReport?
+    /// `isLoaded`, readable without waiting for the actor. The first load
+    /// compiles on the actor for seconds, and the overlay must not wait on
+    /// that just to say a load is under way.
+    private let resident = OSAllocatedUnfairLock(initialState: false)
 
     var isLoaded: Bool { asr != nil }
+
+    /// Whether a transcription can start without loading the model first.
+    nonisolated var isResident: Bool { resident.withLock { $0 } }
 
     /// Loads the model if it isn't already. Concurrent callers share one load.
     @discardableResult
@@ -76,6 +83,7 @@ actor ParakeetEngine {
             loadedSpec = spec
             lastLoad = report
             loading = nil
+            resident.withLock { $0 = true }
             logger.info("Loaded \(spec.displayName, privacy: .public) in \(report.seconds, format: .fixed(precision: 2)) s, footprint +\(report.footprintBytes / 1_000_000) MB")
             return report
         } catch {
@@ -92,6 +100,9 @@ actor ParakeetEngine {
         language: Language?,
         modelsDirectory: URL = ParakeetModelLocation.modelsDirectory
     ) async throws -> ASRResult {
+        if asr == nil || loadedSpec != spec {
+            logger.notice("Transcription is waiting for the model to load")
+        }
         try await load(spec, from: modelsDirectory)
         guard let asr else {
             throw STTError.modelNotReady(provider: .parakeet, detail: ParakeetSTT.notDownloadedMessage)
@@ -109,6 +120,7 @@ actor ParakeetEngine {
     func unload() async {
         loading?.task.cancel()
         loading = nil
+        resident.withLock { $0 = false }
         if let asr { await asr.cleanup() }
         asr = nil
         loadedSpec = nil
