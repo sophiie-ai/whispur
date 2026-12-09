@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.38.0](https://github.com/sophiie-ai/whispur/compare/v0.37.3...v0.38.0) (2026-12-09)
+
+
+### Features
+
+* **dictionary:** ask how a term is misheard and replace respelled names by default ([#165](https://github.com/sophiie-ai/whispur/issues/165)) ([8ac38dc](https://github.com/sophiie-ai/whispur/commit/8ac38dc3a9ff563573a5b63c4e7e58af731bd859))
+
+
+### Bug Fixes
+
+* **activity:** keep the dictation footer inside the card ([#166](https://github.com/sophiie-ai/whispur/issues/166)) ([954ff5d](https://github.com/sophiie-ai/whispur/commit/954ff5d333d7a70c44532f6a0027f1be59cc70fa))
+* **input:** paste and undo with the keyboard layout's V and Z ([#159](https://github.com/sophiie-ai/whispur/issues/159)) ([be65086](https://github.com/sophiie-ai/whispur/commit/be65086060de74f4f112d1525862398481b0a538))
+* **pipeline:** keep "um" in Portuguese dictations ([#158](https://github.com/sophiie-ai/whispur/issues/158)) ([ab43d98](https://github.com/sophiie-ai/whispur/commit/ab43d98d437557852b9e25e2df8f9b3186caeeb9))
+
 ## [0.37.3](https://github.com/sophiie-ai/whispur/compare/v0.37.2...v0.37.3) (2026-12-03)
 
 
