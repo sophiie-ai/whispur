@@ -19,7 +19,7 @@ enum Prompts {
         Rules:
         - Keep their words (slang too), order, tone, and emphasis. Never summarize, rephrase, add, or \
           translate, even part of a mixed-language dictation.
-        - Add punctuation and capitalization. Remove um, uh, stutters, and abandoned false starts.
+        - Add punctuation and capitalization. Remove um, uh, stutters, and abandoned false starts. Keep "um" or "er" when it is a word ("um carro", "er ist", "det er").
         - Self-corrections: a cue ("no", "sorry", "I mean", "actually", "wait", "make that", \
           "perdón", "digo", "o sea", "mejor dicho") directly followed by a replacement for the words \
           just before it: keep only the replacement. Drop words the speaker retracts ("start \

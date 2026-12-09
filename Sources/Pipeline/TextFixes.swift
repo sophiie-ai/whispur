@@ -12,8 +12,9 @@ struct TextFixOptions: Equatable {
     /// Curly quotes for prose apps, straight quotes for code apps.
     var quoteStyle: SpokenQuotes.Style = .curly
     /// The languages the user speaks (BCP-47 codes, empty = auto-detect).
-    /// "um" and "er" are real words in German, Dutch and the Scandinavian
-    /// languages, so they are only removed when the dictation isn't in one.
+    /// "um" or "er" is a real word in German, Dutch, Portuguese and the
+    /// Scandinavian languages, so they are only removed when the dictation
+    /// isn't in one.
     var spokenLanguages: [String] = []
     /// Clear-cut "heard as" spellings and the dictionary terms they become
     /// (`VocabularyAliasPlan`). Always applied: they are the user's own
@@ -68,8 +69,9 @@ enum TextFixes {
 /// capital to the next word. Line breaks are kept.
 ///
 /// Kept on purpose:
-/// - "um" and "er" in German, Dutch and Scandinavian dictations, where they
-///   are words ("um drei", "er ist", "det er"): see `umAndErAreWords`.
+/// - "um" and "er" in German, Dutch, Portuguese and Scandinavian dictations,
+///   where they are words ("um drei", "er ist", "det er", "um carro"): see
+///   `umAndErAreWords`.
 /// - Words that are fillers only sometimes: "like", "so", "well", "you know",
 ///   Spanish "este" (also a demonstrative) and "eh" (also a tag question).
 ///   Cleanup handles those from context when it is on.
@@ -105,7 +107,7 @@ enum FillerWords {
     }
 
     /// Languages where "um" or "er" is an ordinary word.
-    static let umAndErLanguages: Set<String> = ["de", "nl", "af", "da", "nb", "nn", "no", "sv", "is", "lb", "fy", "gsw"]
+    static let umAndErLanguages: Set<String> = ["de", "nl", "af", "da", "nb", "nn", "no", "sv", "is", "lb", "fy", "gsw", "pt"]
 
     /// Whether "um" and "er" should be read as words in `text`: the user
     /// speaks one of `umAndErLanguages` (or didn't pick languages) and the
@@ -114,6 +116,10 @@ enum FillerWords {
     static func umAndErAreWords(in text: String, languages: [String]) -> Bool {
         let codes = Set(languages.map { String($0.lowercased().split(separator: "-").first ?? "") })
         if !codes.isEmpty, codes.isDisjoint(with: umAndErLanguages) { return false }
+        // "um" is Portuguese for "a" and "one", among the commonest words in
+        // the language. With only Portuguese picked, keep it even in a
+        // dictation too short to detect ("Um momento.").
+        if codes == ["pt"] { return true }
         // Only worth asking when one of them is in the text.
         let lowered = text.lowercased()
         guard lowered.contains("um") || lowered.contains("er") else { return false }

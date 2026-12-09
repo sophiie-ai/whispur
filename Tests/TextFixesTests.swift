@@ -326,7 +326,8 @@ private final class RecordingLLM: LLMProvider, @unchecked Sendable {
     }
 }
 
-/// "um" and "er" are words in German, Dutch and the Scandinavian languages.
+/// "um" or "er" is a word in German, Dutch, Portuguese and the Scandinavian
+/// languages.
 final class FillerLanguageTests: XCTestCase {
     func testGermanAndScandinavianDictationsKeepUmAndEr() {
         var options = TextFixOptions()
@@ -344,6 +345,23 @@ final class FillerLanguageTests: XCTestCase {
         options.spokenLanguages = ["en-AU", "es-MX"]
         XCTAssertFalse(FillerWords.umAndErAreWords(in: "wir treffen uns um drei", languages: options.spokenLanguages))
         XCTAssertEqual(TextFixes.apply("Hola, um, ¿qué tal?", options: options), "Hola, ¿qué tal?")
+    }
+
+    func testPortugueseDictationsKeepUm() {
+        var options = TextFixOptions()
+        let sentence = "Eu tenho um carro e um cachorro."
+        for languages in [[], ["pt-BR"], ["pt-PT"], ["pt-BR", "en-US"]] {
+            options.spokenLanguages = languages
+            XCTAssertEqual(TextFixes.apply(sentence, options: options), sentence, "Languages: \(languages)")
+        }
+        options.spokenLanguages = ["pt-BR"]
+        XCTAssertEqual(TextFixes.apply("Um momento.", options: options), "Um momento.",
+                       "Too short to detect, but Portuguese is the only language picked")
+        XCTAssertEqual(TextFixes.apply("Hmm, tenho um problema.", options: options), "Tenho um problema.",
+                       "Other fillers still go")
+        options.spokenLanguages = ["pt-BR", "en-US"]
+        XCTAssertEqual(TextFixes.apply("um I think we should uh go", options: options), "I think we should go",
+                       "An English dictation from a Portuguese speaker still loses it")
     }
 
     func testAutoDetectReadsEnglishAsEnglish() {
