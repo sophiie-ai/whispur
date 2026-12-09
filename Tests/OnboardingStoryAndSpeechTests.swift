@@ -94,6 +94,41 @@ final class OnboardingSpeechSetupTests: XCTestCase {
         XCTAssertTrue(OnboardingDownloadPill.help.contains("Try it"))
         XCTAssertTrue(OnboardingDownloadPill.help.contains("Apple"))
     }
+
+    func testTryItNamesTheAppleStandInAndTheDownload() {
+        XCTAssertEqual(
+            TryItSpeechStatus.line(for: .downloading(fraction: 0.42, isPreparing: false)),
+            "Using Apple speech until Parakeet finishes downloading (42%)"
+        )
+        XCTAssertEqual(TryItSpeechStatus.line(for: .downloading(fraction: 1.4, isPreparing: false)), "Using Apple speech until Parakeet finishes downloading (100%)")
+        XCTAssertEqual(TryItSpeechStatus.line(for: .downloading(fraction: 1, isPreparing: true)), "Using Apple speech until Parakeet finishes setting up")
+        XCTAssertEqual(TryItSpeechStatus.line(for: .waitingForNetwork), "Using Apple speech until Parakeet can download on Wi-Fi")
+        XCTAssertEqual(TryItSpeechStatus.line(for: .failed("offline")), "Using Apple speech. Parakeet's download failed.")
+        XCTAssertEqual(TryItSpeechStatus.line(for: .notDownloaded), "Using Apple speech. Parakeet isn't downloaded yet.")
+        XCTAssertEqual(TryItSpeechStatus.line(for: .installed(bytesOnDisk: 1)), "Parakeet ready")
+    }
+
+    func testAnAppleStandInFailureOnTryItPointsAtTheDownload() {
+        XCTAssertEqual(
+            TryItSpeechStatus.failure(for: .downloading(fraction: 0.42, isPreparing: false)),
+            "Parakeet is still downloading (42%). Try again in a moment."
+        )
+        XCTAssertEqual(TryItSpeechStatus.failure(for: .downloading(fraction: 1, isPreparing: true)), "Parakeet is almost ready. Try again in a moment.")
+        // A stalled download doesn't promise "a moment".
+        for state: ParakeetModelManager.DownloadState in [.failed("offline"), .waitingForNetwork, .notDownloaded] {
+            XCTAssertEqual(TryItSpeechStatus.failure(for: state), "Apple speech couldn't transcribe that, and Parakeet isn't downloaded yet.")
+        }
+        // Once Parakeet is here the provider's own error is shown.
+        XCTAssertNil(TryItSpeechStatus.failure(for: .installed(bytesOnDisk: 1)))
+    }
+
+    func testSpeechRecognitionAccessOnlyCountsAnExplicitGrant() {
+        XCTAssertEqual(SpeechRecognitionAccess(.authorized), .granted)
+        XCTAssertEqual(SpeechRecognitionAccess(.notDetermined), .notAsked)
+        XCTAssertEqual(SpeechRecognitionAccess(.denied), .denied)
+        XCTAssertEqual(SpeechRecognitionAccess(.restricted), .denied)
+        XCTAssertTrue(SpeechRecognitionAccess.settingsURL.absoluteString.hasSuffix("Privacy_SpeechRecognition"))
+    }
 }
 
 final class WelcomeStoryTimelineTests: XCTestCase {
