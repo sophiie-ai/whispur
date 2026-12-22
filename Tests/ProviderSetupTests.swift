@@ -232,6 +232,24 @@ final class ProviderSetupTests: XCTestCase {
     }
 
     @MainActor
+    func testFailedReplaceKeepsTheOldKeyAndSettingsMatchTheStore() {
+        let store = InMemorySecretStore()
+        store.values = [.openaiAPIKey: Self.speechKey, .openaiCleanupAPIKey: Self.cleanupKey]
+        let credentials = ProviderCredentials(store: store)
+        XCTAssertEqual(credentials.displayValue(.openaiCleanupAPIKey), "••••••••bbbb")
+
+        store.failsWrites = true
+        XCTAssertFalse(credentials.save(.openaiCleanupAPIKey, draft: "sk-cleanup-000000000cccc"))
+        XCTAssertEqual(store.secretInUse(.openaiCleanupAPIKey), Self.cleanupKey)
+        XCTAssertEqual(credentials.displayValue(.openaiCleanupAPIKey), "••••••••bbbb")
+
+        // Had the item gone missing meanwhile, Settings must not show it.
+        store.values[.openaiCleanupAPIKey] = nil
+        XCTAssertFalse(credentials.save(.openaiCleanupAPIKey, draft: "sk-cleanup-000000000cccc"))
+        XCTAssertEqual(credentials.keyInUse(.openaiCleanupAPIKey), .openaiAPIKey)
+    }
+
+    @MainActor
     func testCleanupOnlyKeyLeavesSpeechNeedingAKey() {
         let store = InMemorySecretStore()
         store.values[.openaiCleanupAPIKey] = Self.cleanupKey

@@ -320,7 +320,13 @@ final class ProviderCredentials: ObservableObject {
         guard let value = KeyEntryCommitPolicy.committableValue(draft: draft, stored: storedValue(key)) else {
             return false
         }
-        guard store.set(key, value: value) else { return false }
+        guard store.set(key, value: value) else {
+            // Read the store again, so Settings shows what is really saved.
+            cache.removeValue(forKey: key)
+            unreadable[key] = nil
+            changed()
+            return false
+        }
         cache[key] = .some(value)
         unreadable[key] = nil
         changed()

@@ -79,22 +79,26 @@ final class KeychainManager {
         return SecItemCopyMatching(query as CFDictionary, nil) != errSecItemNotFound
     }
 
+    /// Updates the stored item, or adds one when there is none, so a failed
+    /// save keeps the old value.
     @discardableResult
     func set(_ key: KeychainKey, value: String) -> Bool {
-        // Delete existing value first
-        delete(key)
-
         guard let data = value.data(using: .utf8) else { return false }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key.rawValue,
+        ]
+        let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked,
         ]
 
-        let status = SecItemAdd(query as CFDictionary, nil)
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+        }
         return status == errSecSuccess
     }
 
