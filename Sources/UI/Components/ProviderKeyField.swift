@@ -68,6 +68,13 @@ struct ProviderKeyField: View {
                 editRow
             }
 
+            if let sourceNote = credentials.sourceNote(for: key) {
+                Text(sourceNote)
+                    .font(SophiieTheme.Typography.caption)
+                    .foregroundStyle(SophiieTheme.Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if let notice {
                 Label(notice.text, systemImage: notice.icon)
                     .font(SophiieTheme.Typography.caption)
@@ -108,7 +115,7 @@ struct ProviderKeyField: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Whispur stops using \(providerName) until you add a key again.")
+            Text(credentials.removalNote(for: key, providerName: providerName))
         }
     }
 

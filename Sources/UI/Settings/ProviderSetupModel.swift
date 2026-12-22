@@ -29,6 +29,7 @@ extension KeychainKey {
     var placeholder: String {
         switch self {
         case .openaiAPIKey: "Paste your OpenAI key (sk-...)"
+        case .openaiCleanupAPIKey: "Paste a key for cleanup only (sk-...)"
         case .anthropicAPIKey: "Paste your Anthropic key (sk-ant-...)"
         case .groqAPIKey: "Paste your Groq key (gsk_...)"
         case .cerebrasAPIKey: "Paste your Cerebras key"
@@ -234,7 +235,37 @@ final class ProviderCredentials: ObservableObject {
     }
 
     func status(for keys: [KeychainKey]) -> ProviderSetupStatus {
-        ProviderSetupStatus.derive(requiredKeys: keys, has: has)
+        ProviderSetupStatus.derive(requiredKeys: keys, has: { keyInUse($0) != nil })
+    }
+
+    /// The key a provider really uses for `key`: its own, or the shared one
+    /// it falls back to.
+    func keyInUse(_ key: KeychainKey) -> KeychainKey? {
+        key.inUse(has: has)
+    }
+
+    /// Says which key is in use, for a key that can fall back to a shared
+    /// one. `nil` for every other key.
+    func sourceNote(for key: KeychainKey) -> String? {
+        guard let fallback = key.fallback else { return nil }
+        switch keyInUse(key) {
+        case key: return "Cleanup uses its own key. Speech never uses it."
+        case fallback: return "Using the key shared with OpenAI speech (\(displayValue(fallback) ?? KeyMasking.dots)). Add one here to give cleanup its own."
+        default: return "Used only for cleanup. If you save a key for OpenAI speech instead, cleanup shares it."
+        }
+    }
+
+    /// What removing `key` means for the user, shown before they confirm.
+    func removalNote(for key: KeychainKey, providerName: String) -> String {
+        if let fallback = key.fallback {
+            return has(fallback)
+                ? "Cleanup goes back to the key shared with OpenAI speech."
+                : "Cleanup stops using OpenAI until you add a key again."
+        }
+        if key == .openaiAPIKey, has(.openaiCleanupAPIKey) {
+            return "Speech stops using OpenAI until you add a key again. Cleanup keeps its own key."
+        }
+        return "Whispur stops using \(providerName) until you add a key again."
     }
 
     /// Key status, or the model's for a provider that runs a downloaded
@@ -360,7 +391,7 @@ extension STTProviderID {
         switch self {
         case .apple: "Runs on-device. No key needed."
         case .parakeet: "NVIDIA Parakeet on this Mac's Neural Engine. No key, and recordings never leave the Mac. Covers English, Spanish and 23 other European languages."
-        case .openai: "GPT Transcribe through the OpenAI API, or any compatible gateway. Whisper shuts down in February 2027."
+        case .openai: "GPT Transcribe through the OpenAI API, or any compatible gateway. Whisper shuts down in February 2027. OpenAI cleanup shares this key unless it has its own."
         case .groqWhisper: "Fast hosted Whisper. Groq bills each recording as at least 10 seconds. Shares its key with Groq cleanup."
         case .deepgram: "Nova-3 transcription with multilingual auto-detect."
         case .elevenlabs: "Scribe v3 (default) or v2 transcription with key terms. Can stream while you talk."

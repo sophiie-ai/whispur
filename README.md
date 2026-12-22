@@ -97,7 +97,7 @@ To walk through the welcome window again, choose `Run Setup Again` in `Settings`
 | Provider | Status | Notes |
 | --- | --- | --- |
 | Anthropic Claude | Available | High-quality cleanup |
-| OpenAI | Available | Fast cleanup path |
+| OpenAI | Available | Fast cleanup path. Shares the speech key, or can use its own, for example when speech and cleanup go through different gateways |
 | Groq | Available | OpenAI-compatible endpoint |
 | Cerebras | Available | OpenAI-compatible endpoint; defaults to `qwen-3.8-27b` with reasoning off. `gpt-oss-120b` runs at low reasoning effort, with reasoning text hidden |
 | AWS Bedrock | Available | Claude via Bedrock, authenticated with a Bedrock API key (`AWS_BEARER_TOKEN_BEDROCK`) |

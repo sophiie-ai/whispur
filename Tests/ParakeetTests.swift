@@ -31,7 +31,7 @@ final class ParakeetTests: XCTestCase {
 
     @MainActor
     func testRegistryMakesParakeetWithoutKeys() {
-        let registry = ProviderRegistry(keychain: .shared, httpClient: ProviderHTTPClient(requestLog: ProviderRequestLog()))
+        let registry = ProviderRegistry(keychain: InMemorySecretStore(), httpClient: ProviderHTTPClient(requestLog: ProviderRequestLog()))
         XCTAssertTrue(registry.makeSTTProvider(for: .parakeet) is ParakeetSTT)
     }
 

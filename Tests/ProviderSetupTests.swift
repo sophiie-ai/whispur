@@ -147,6 +147,94 @@ final class ProviderSetupTests: XCTestCase {
         XCTAssertFalse(credentials.has(.groqAPIKey))
     }
 
+    // MARK: - OpenAI cleanup key
+
+    private static let speechKey = "sk-speech-0000000000aaaa"
+    private static let cleanupKey = "sk-cleanup-000000000bbbb"
+
+    /// Which key each side of the registry uses, for every mix of saved keys.
+    @MainActor
+    func testRegistryUsesTheCleanupKeyThenTheSharedOne() throws {
+        let rows: [(speech: String?, cleanup: String?, usedForCleanup: String?)] = [
+            (Self.speechKey, Self.cleanupKey, Self.cleanupKey),
+            (Self.speechKey, nil, Self.speechKey),
+            (nil, Self.cleanupKey, Self.cleanupKey),
+            (nil, nil, nil),
+        ]
+        let requestLog = ProviderRequestLog(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("requests-\(UUID().uuidString).json"))
+        for row in rows {
+            let store = InMemorySecretStore()
+            store.values[.openaiAPIKey] = row.speech
+            store.values[.openaiCleanupAPIKey] = row.cleanup
+            let registry = ProviderRegistry(keychain: store, httpClient: ProviderHTTPClient(requestLog: requestLog))
+
+            XCTAssertEqual(Self.apiKey(of: registry.makeLLMProvider(for: .openai)), row.usedForCleanup)
+            XCTAssertEqual(Self.apiKey(of: registry.makeSTTProvider(for: .openai)), row.speech, "Speech only uses the shared key")
+            XCTAssertEqual(store.hasKeysFor(llm: .openai), row.usedForCleanup != nil)
+            XCTAssertEqual(store.hasKeysFor(stt: .openai), row.speech != nil)
+        }
+    }
+
+    private static func apiKey(of provider: Any?) -> String? {
+        provider.flatMap { Mirror(reflecting: $0).descendant("apiKey") as? String }
+    }
+
+    @MainActor
+    func testCleanupKeyChangesNeverTouchTheSharedKey() {
+        let store = InMemorySecretStore()
+        store.values[.openaiAPIKey] = Self.speechKey
+        let credentials = ProviderCredentials(store: store)
+        let cleanupKeys = LLMProviderID.openai.setupDescriptor.keys
+        XCTAssertEqual(cleanupKeys, [.openaiCleanupAPIKey], "The cleanup panel only edits the cleanup key")
+
+        XCTAssertEqual(credentials.status(for: cleanupKeys), .ready)
+        XCTAssertEqual(credentials.keyInUse(.openaiCleanupAPIKey), .openaiAPIKey)
+        XCTAssertEqual(credentials.sourceNote(for: .openaiCleanupAPIKey)?.contains("••••••••aaaa"), true)
+
+        XCTAssertTrue(credentials.save(.openaiCleanupAPIKey, draft: Self.cleanupKey))
+        XCTAssertEqual(credentials.keyInUse(.openaiCleanupAPIKey), .openaiCleanupAPIKey)
+        XCTAssertEqual(store.values[.openaiAPIKey], Self.speechKey)
+
+        credentials.remove(.openaiCleanupAPIKey)
+        XCTAssertEqual(credentials.keyInUse(.openaiCleanupAPIKey), .openaiAPIKey)
+        XCTAssertEqual(store.values, [.openaiAPIKey: Self.speechKey])
+    }
+
+    @MainActor
+    func testCleanupOnlyKeyLeavesSpeechNeedingAKey() {
+        let store = InMemorySecretStore()
+        store.values[.openaiCleanupAPIKey] = Self.cleanupKey
+        let credentials = ProviderCredentials(store: store)
+        XCTAssertEqual(credentials.status(for: LLMProviderID.openai.setupDescriptor.keys), .ready)
+        XCTAssertEqual(credentials.status(for: STTProviderID.openai.setupDescriptor.keys), .needsKey)
+    }
+
+    /// "Test Key" for cleanup sends the key cleanup would use.
+    @MainActor
+    func testCleanupKeyCheckSendsTheKeyInUse() throws {
+        let check = try XCTUnwrap(ProviderKeyCheck.forCleanup(.openai))
+        let store = InMemorySecretStore()
+        store.values[.openaiAPIKey] = Self.speechKey
+        let credentials = ProviderCredentials(store: store)
+        XCTAssertEqual(ProviderKeyTester.secret(for: check, credentials: credentials), Self.speechKey)
+        credentials.save(.openaiCleanupAPIKey, draft: Self.cleanupKey)
+        XCTAssertEqual(ProviderKeyTester.secret(for: check, credentials: credentials), Self.cleanupKey)
+    }
+
+    @MainActor
+    func testKeyChangesClearOnlyTheResultsThatMayUseThem() {
+        let results: [String: ProviderKeyTestState] = [
+            "stt.openai": .passed("ok"), "llm.openai": .passed("ok"), "llm.groq": .passed("ok"),
+        ]
+        let shared = ProviderKeyTester(requestLog: nil, results: results)
+        shared.invalidate(key: .openaiAPIKey)
+        XCTAssertEqual(Set(shared.results.keys), ["llm.groq"], "Cleanup may have tested the shared key")
+
+        let cleanup = ProviderKeyTester(requestLog: nil, results: results)
+        cleanup.invalidate(key: .openaiCleanupAPIKey)
+        XCTAssertEqual(Set(cleanup.results.keys), ["stt.openai", "llm.groq"])
+    }
+
     // MARK: - Key checks
 
     func testKeyChecksAreReadOnlyGets() {

@@ -4,6 +4,8 @@ import Security
 /// Keys for values stored in the macOS Keychain.
 enum KeychainKey: String, CaseIterable {
     case openaiAPIKey = "openai-api-key"
+    /// Optional. Lets OpenAI cleanup use a different key than speech.
+    case openaiCleanupAPIKey = "openai-cleanup-api-key"
     case anthropicAPIKey = "anthropic-api-key"
     case groqAPIKey = "groq-api-key"
     case cerebrasAPIKey = "cerebras-api-key"
@@ -17,6 +19,7 @@ enum KeychainKey: String, CaseIterable {
     var displayName: String {
         switch self {
         case .openaiAPIKey: "OpenAI API Key"
+        case .openaiCleanupAPIKey: "OpenAI Cleanup API Key"
         case .anthropicAPIKey: "Anthropic API Key"
         case .groqAPIKey: "Groq API Key"
         case .cerebrasAPIKey: "Cerebras API Key"
@@ -27,6 +30,18 @@ enum KeychainKey: String, CaseIterable {
         case .awsBedrockAPIKey: "Bedrock API Key"
         case .awsRegion: "AWS Region"
         }
+    }
+
+    /// The shared key used when this one isn't saved.
+    var fallback: KeychainKey? {
+        self == .openaiCleanupAPIKey ? .openaiAPIKey : nil
+    }
+
+    /// The key that is really used: this one when saved, otherwise its
+    /// fallback. `nil` when neither is saved.
+    func inUse(has: (KeychainKey) -> Bool) -> KeychainKey? {
+        if has(self) { return self }
+        return fallback.flatMap { has($0) ? $0 : nil }
     }
 }
 
@@ -88,17 +103,19 @@ final class KeychainManager {
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
+}
 
+extension SecretStore {
     func has(_ key: KeychainKey) -> Bool {
         get(key) != nil
     }
 
     /// Check if all required keys for a provider are configured.
     func hasKeysFor(stt provider: STTProviderID) -> Bool {
-        provider.keychainKeys.allSatisfy { has($0) }
+        provider.keychainKeys.allSatisfy { $0.inUse(has: has) != nil }
     }
 
     func hasKeysFor(llm provider: LLMProviderID) -> Bool {
-        provider.keychainKeys.allSatisfy { has($0) }
+        provider.keychainKeys.allSatisfy { $0.inUse(has: has) != nil }
     }
 }

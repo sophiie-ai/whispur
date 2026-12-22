@@ -39,9 +39,9 @@ enum ParakeetSupport {
 /// A user has no speech-to-text key when none of the cloud speech providers
 /// (every provider that isn't on-device: OpenAI, Groq, Deepgram, ElevenLabs,
 /// Mistral, Meta) has its key stored. Blank values don't count. Cleanup-only
-/// keys (Anthropic, Bedrock) don't count either; OpenAI and Groq keys do,
-/// even if the user only added them for cleanup, because they also unlock
-/// that provider's speech-to-text.
+/// keys (Anthropic, Bedrock, OpenAI's cleanup key) don't count either; the
+/// shared OpenAI and Groq keys do, even if the user only added them for
+/// cleanup, because they also unlock that provider's speech-to-text.
 enum CloudSTTKeys {
     static var providers: [STTProviderID] {
         STTProviderID.allCases.filter(\.requiresAPIKey)

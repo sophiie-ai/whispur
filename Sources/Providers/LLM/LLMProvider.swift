@@ -20,9 +20,11 @@ enum LLMProviderID: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Keys cleanup needs. OpenAI's falls back to the key shared with speech
+    /// (`KeychainKey.fallback`).
     var keychainKeys: [KeychainKey] {
         switch self {
-        case .openai: [.openaiAPIKey]
+        case .openai: [.openaiCleanupAPIKey]
         case .anthropic: [.anthropicAPIKey]
         case .groq: [.groqAPIKey]
         case .cerebras: [.cerebrasAPIKey]

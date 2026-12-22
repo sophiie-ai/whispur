@@ -104,7 +104,7 @@ struct ProviderSetupPanel: View {
             ForEach(descriptor.keys, id: \.rawValue) { key in
                 ProviderKeyField(
                     key: key,
-                    providerName: descriptor.name,
+                    providerName: key.fallback == nil ? descriptor.name : "\(descriptor.name) cleanup",
                     credentials: credentials,
                     focus: focus,
                     fieldID: Self.fieldID(descriptor: descriptor, key: key),
@@ -136,7 +136,7 @@ struct ProviderSetupPanel: View {
     @ViewBuilder
     private var keyCheckRow: some View {
         if let check = descriptor.keyCheck {
-            let hasKey = credentials.has(check.key)
+            let hasKey = credentials.keyInUse(check.key) != nil
             let result = tester.result(for: descriptor.id)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Button {
