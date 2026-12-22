@@ -98,6 +98,15 @@
         <p>Transcripts are pasted into the app you are using. If you configured a cleanup provider (Anthropic, OpenAI, Groq, Cerebras or AWS Bedrock), the transcript is sent directly to that provider first. Recent raw and cleaned transcripts are kept in a local Activity history on your Mac, which you can clear at any time in Settings.</p>
         <p>The optional <strong>learn from edits</strong> setting is off by default. When you turn it on, Whispur re-reads the text field it just pasted into, using macOS Accessibility, to spot words you corrected and suggest them as custom vocabulary. That comparison happens on your Mac.</p>
 
+        <h2>Accessibility</h2>
+        <p>macOS grants Accessibility as one broad permission, and an app can't ask for only part of it. That's why the macOS warning covers much more than Whispur uses. Whispur uses it to:</p>
+        <ul>
+          <li><strong>Hear your shortcut in any app.</strong> Whispur receives key presses and checks them for your shortcuts. This check doesn't save or send what you type.</li>
+          <li><strong>Paste your text</strong> where you're typing.</li>
+          <li><strong>Read the text field you're typing in,</strong> for three features: Smart spacing (on by default, in Settings &gt; Preferences), replacing pasted text when you choose Use raw, and Learn from my edits (off by default, in Settings &gt; Dictionary). Password fields are skipped.</li>
+        </ul>
+        <p>Whispur has no code that reads your photos, messages, mail or browsing history. If you dictate into one of those apps, the features above can still read the text field you're typing in.</p>
+
         <h2>API keys</h2>
         <p>API keys are stored in the macOS Keychain and used only to authenticate requests to the provider they belong to. We never see them.</p>
 
@@ -117,7 +126,7 @@
         <h2>Contact</h2>
         <p>Questions? <a href="https://github.com/sophiie-ai/whispur/issues" rel="noopener">Open an issue on GitHub</a> or reach out through <a href="https://sophiie.ai" rel="noopener">sophiie.ai</a>.</p>
 
-        <p class="updated">Last updated: <time datetime="2026-11-24">24 November 2026</time></p>
+        <p class="updated">Last updated: <time datetime="2026-12-22">22 December 2026</time></p>
       </article>
     </div>
   </main>

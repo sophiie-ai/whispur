@@ -18,6 +18,16 @@ Transcripts are pasted into the app you are using. If you configured a cleanup p
 
 The optional **learn from edits** setting is off by default. When you turn it on, Whispur re-reads the text field it just pasted into, using macOS Accessibility, to spot words you corrected and suggest them as custom vocabulary. That comparison happens on your Mac.
 
+## Accessibility
+
+macOS grants Accessibility as one broad permission, and an app can't ask for only part of it. That's why the macOS warning covers much more than Whispur uses. Whispur uses it to:
+
+- **Hear your shortcut in any app.** Whispur receives key presses and checks them for your shortcuts. This check doesn't save or send what you type.
+- **Paste your text** where you're typing.
+- **Read the text field you're typing in,** for three features: Smart spacing (on by default, in Settings > Preferences), replacing pasted text when you choose Use raw, and Learn from my edits (off by default, in Settings > Dictionary). Password fields are skipped.
+
+Whispur has no code that reads your photos, messages, mail or browsing history. If you dictate into one of those apps, the features above can still read the text field you're typing in.
+
 ## API keys
 
 API keys are stored in the macOS Keychain and used only to authenticate requests to the provider they belong to. We never see them.
@@ -44,7 +54,7 @@ Whispur is MIT licensed. Read it, audit it or fork it at [github.com/sophiie-ai/
 
 Questions? [Open an issue on GitHub](https://github.com/sophiie-ai/whispur/issues) or reach out through [sophiie.ai](https://sophiie.ai).
 
-Last updated: 24 November 2026
+Last updated: 22 December 2026
 
 ---
 

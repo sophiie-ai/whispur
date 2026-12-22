@@ -150,6 +150,7 @@ On GitHub at github.com/sophiie-ai/whispur. Issues and pull requests are welcome
 - Parakeet runs entirely on your Mac once its model is downloaded from Hugging Face; recordings never leave the Mac.
 - Apple speech recognition uses the framework built into macOS; depending on the Mac and language, macOS may process audio on the device or with Apple's speech service.
 - Cloud providers receive audio or text directly from your Mac with your API key.
+- macOS grants Accessibility as one broad permission. Whispur uses it to hear your shortcut, paste your text and read the text field you're typing in. Password fields are skipped.
 - Recent transcripts and a provider request log are kept locally and can be cleared in Settings.
 - The app has no telemetry. The website uses cookie-free Vercel Web Analytics and Speed Insights.
 - Full policy: https://whispur.app/privacy
