@@ -104,7 +104,9 @@ To walk through the welcome window again, choose `Run Setup Again` in `Settings`
 
 ## Privacy
 
-Audio stays local by default when you use the built-in Apple speech provider, and with Parakeet, which runs on this Mac once its model is downloaded. If you switch to a cloud STT or LLM provider, the audio or transcript needed for that provider is sent only to the services you configure.
+With Parakeet, audio stays on this Mac once its model is downloaded. With the built-in Apple speech provider, Whispur hands audio to macOS and sends it nowhere else; depending on your Mac and language, macOS may process it on the device or with Apple's speech service. If you switch to a cloud STT or LLM provider, the audio or transcript needed for that provider is sent only to the services you configure.
+
+macOS grants Accessibility as one broad permission, and an app can't ask for only part of it, so the macOS warning covers much more than Whispur uses. Whispur uses it to hear your shortcut in any app, paste where you're typing, and read the text field you're typing in. The shortcut listener receives key presses and checks them for your shortcuts; it doesn't save or send what you type. The text field is read for Smart spacing (on by default, `Settings` → `Preferences`), for `Use raw`, and for Learn from my edits (off by default, `Settings` → `Dictionary`). Password fields are skipped. Whispur has no code that reads your photos, messages, mail or browsing history, though these features can read the field you're typing in if you dictate into one of those apps.
 
 Whispur stores API keys in the macOS Keychain.
 

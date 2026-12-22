@@ -389,11 +389,18 @@ struct OnboardingWindow: View {
             case .needsRestart:
                 restartButton
             case .off:
-                Button(guidedPermission == .accessibility ? "Show Guide Again" : "Open System Settings",
-                       action: appState.requestAccessibilityAccess)
-                    .buttonStyle(.sophiiePrimary)
-                    .controlSize(.large)
-                    .keyboardShortcut(.defaultAction)
+                VStack(spacing: 14) {
+                    Button(guidedPermission == .accessibility ? "Show Guide Again" : "Open System Settings",
+                           action: appState.requestAccessibilityAccess)
+                        .buttonStyle(.sophiiePrimary)
+                        .controlSize(.large)
+                        .keyboardShortcut(.defaultAction)
+                    if guidedPermission != .accessibility {
+                        Link("How Whispur handles your data", destination: Self.privacyURL)
+                            .font(SophiieTheme.Typography.label)
+                            .foregroundStyle(Palette.sky)
+                    }
+                }
             }
         }
     }
@@ -422,10 +429,11 @@ struct OnboardingWindow: View {
             if guidedPermission == .accessibility {
                 return "Drag Whispur into the \(GuidedPermission.accessibility.listName) list, then switch it on. This moves on by itself."
             }
-            return "Accessibility lets your shortcut work in any app and paste text where you're typing."
+            return "Whispur needs Accessibility to hear your shortcut in any app and paste where you're typing. macOS may warn that this covers all your data, because it can't grant just part of it."
         }
     }
 
+    private static let privacyURL = URL(string: "https://whispur.app/privacy")!
     static let restartTitle = "Whispur needs a quick restart to finish"
     static let finishingMessage = "Accessibility is on. Whispur is still hooking up your shortcut."
     static let restartMessage = "macOS has switched Accessibility on, but Whispur only sees it after a restart. Setup picks up where you left off."
