@@ -144,6 +144,57 @@ final class SettingsRenderTests: XCTestCase {
         }
     }
 
+    /// The OpenAI cleanup panel with its own key, sharing the speech key,
+    /// with neither, and with its own key saved but unreadable.
+    func testRenderOpenAICleanupKey() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["WHISPUR_RENDER_SETTINGS"] != nil, "Set WHISPUR_RENDER_SETTINGS to render Settings")
+        let dir = URL(fileURLWithPath: env["WHISPUR_RENDER_DIR"] ?? "/tmp/whispur-settings-build/render")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+
+        let states: [(name: String, keys: [KeychainKey: String])] = [
+            ("own", [.openaiAPIKey: "sk-render-0000000000abcd", .openaiCleanupAPIKey: "sk-render-0000000000wxyz"]),
+            ("shared", [.openaiAPIKey: "sk-render-0000000000abcd"]),
+            ("none", [:]),
+            ("unreadable", [.openaiAPIKey: "sk-render-0000000000abcd", .openaiCleanupAPIKey: "sk-render-0000000000wxyz"]),
+        ]
+        for scheme in [ColorScheme.light, .dark] {
+            for state in states {
+                let secrets = InMemorySecretStore()
+                secrets.values = state.keys
+                if state.name == "unreadable" { secrets.unreadable = [.openaiCleanupAPIKey] }
+                try render(
+                    CleanupPanelPreview(credentials: ProviderCredentials(store: secrets)),
+                    scheme: scheme,
+                    size: CGSize(width: 700, height: 290),
+                    to: dir.appendingPathComponent("openai-cleanup-key-\(state.name)-\(scheme == .dark ? "dark" : "light").png")
+                )
+            }
+        }
+    }
+
+    private struct CleanupPanelPreview: View {
+        let credentials: ProviderCredentials
+        @FocusState private var focus: String?
+
+        var body: some View {
+            SettingsCard {
+                ProviderSetupPanel(
+                    descriptor: LLMProviderID.openai.setupDescriptor,
+                    style: .row(isExpanded: true),
+                    activeNote: nil,
+                    credentials: credentials,
+                    tester: ProviderKeyTester(requestLog: nil),
+                    focus: $focus,
+                    isAdvancedOpen: .constant(false)
+                )
+            }
+            .padding(16)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(SophiieTheme.Palette.surfaceWarm)
+        }
+    }
+
     /// Runs `body` with a Next steps baseline, then puts the real one back.
     private func withNextSteps(_ baseline: NextSteps.Baseline, appState: AppState, _ body: () throws -> Void) rethrows {
         let keys = [NextSteps.baselineKey, NextSteps.dismissedKey]

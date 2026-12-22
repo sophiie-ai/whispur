@@ -136,7 +136,8 @@ final class ProviderKeyTester: ObservableObject {
         results[descriptorID]
     }
 
-    /// Clears a stale result after the key it tested changes.
+    /// Clears a stale result after the key it tested changes, including a
+    /// shared key the provider may have fallen back to.
     func invalidate(key: KeychainKey) {
         results = results.filter { id, _ in
             !ProviderKeyTester.descriptorIDs(using: key).contains(id)
@@ -145,7 +146,7 @@ final class ProviderKeyTester: ObservableObject {
 
     func run(_ check: ProviderKeyCheck, descriptorID: String, credentials: ProviderCredentials) {
         guard results[descriptorID] != .running else { return }
-        guard let secret = credentials.secret(check.key), let request = check.makeRequest(secret: secret) else {
+        guard let secret = Self.secret(for: check, credentials: credentials), let request = check.makeRequest(secret: secret) else {
             results[descriptorID] = .failed("Save a key first.")
             return
         }
@@ -173,9 +174,15 @@ final class ProviderKeyTester: ObservableObject {
         }
     }
 
+    /// The secret the provider would really use, which may be a shared key.
+    static func secret(for check: ProviderKeyCheck, credentials: ProviderCredentials) -> String? {
+        credentials.keyInUse(check.key).flatMap(credentials.secret)
+    }
+
     private static func descriptorIDs(using key: KeychainKey) -> [String] {
-        STTProviderID.allCases.filter { $0.keychainKeys.contains(key) }.map { "stt.\($0.rawValue)" }
-            + LLMProviderID.allCases.filter { $0.keychainKeys.contains(key) }.map { "llm.\($0.rawValue)" }
+        func uses(_ keys: [KeychainKey]) -> Bool { keys.contains { $0 == key || $0.fallback == key } }
+        return STTProviderID.allCases.filter { uses($0.keychainKeys) }.map { "stt.\($0.rawValue)" }
+            + LLMProviderID.allCases.filter { uses($0.keychainKeys) }.map { "llm.\($0.rawValue)" }
     }
 
     /// Fails fast instead of waiting for connectivity, unlike the dictation

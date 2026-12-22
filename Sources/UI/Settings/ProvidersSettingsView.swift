@@ -205,7 +205,7 @@ struct ProvidersSettingsView: View {
     /// Moves focus to the first missing key of a provider the user just
     /// picked or expanded, so they can paste straight away.
     private func focusMissingKey(of descriptor: ProviderDescriptor) {
-        guard let missing = descriptor.keys.first(where: { !credentials.has($0) }) else { return }
+        guard let missing = descriptor.keys.first(where: { credentials.keyInUse($0) == nil }) else { return }
         let fieldID = ProviderSetupPanel.fieldID(descriptor: descriptor, key: missing)
         DispatchQueue.main.async { focusedField = fieldID }
     }

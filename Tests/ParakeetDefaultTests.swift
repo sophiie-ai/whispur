@@ -48,6 +48,7 @@ final class ParakeetDefaultTests: XCTestCase {
         XCTAssertFalse(CloudSTTKeys.hasAny { _ in "  \n" }, "Blank values don't count")
         XCTAssertFalse(CloudSTTKeys.hasAny { $0 == .anthropicAPIKey ? "sk-ant" : nil }, "Cleanup-only keys don't count")
         XCTAssertFalse(CloudSTTKeys.hasAny { $0 == .awsBedrockAPIKey || $0 == .awsRegion ? "x" : nil })
+        XCTAssertFalse(CloudSTTKeys.hasAny { $0 == .openaiCleanupAPIKey ? "sk" : nil }, "OpenAI's cleanup key doesn't unlock speech")
         for key in CloudSTTKeys.keys {
             XCTAssertTrue(CloudSTTKeys.hasAny { $0 == key ? "secret" : nil }, "\(key) counts")
         }
@@ -487,6 +488,7 @@ private final class FakeModel: ParakeetModelDownloading {
 
 private final class EmptySecretStore: SecretStore {
     func get(_ key: KeychainKey) -> String? { nil }
+    func exists(_ key: KeychainKey) -> Bool { false }
     func set(_ key: KeychainKey, value: String) -> Bool { false }
     func delete(_ key: KeychainKey) -> Bool { true }
 }

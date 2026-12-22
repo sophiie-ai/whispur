@@ -4,6 +4,8 @@ import Security
 /// Keys for values stored in the macOS Keychain.
 enum KeychainKey: String, CaseIterable {
     case openaiAPIKey = "openai-api-key"
+    /// Optional. Lets OpenAI cleanup use a different key than speech.
+    case openaiCleanupAPIKey = "openai-cleanup-api-key"
     case anthropicAPIKey = "anthropic-api-key"
     case groqAPIKey = "groq-api-key"
     case cerebrasAPIKey = "cerebras-api-key"
@@ -17,6 +19,7 @@ enum KeychainKey: String, CaseIterable {
     var displayName: String {
         switch self {
         case .openaiAPIKey: "OpenAI API Key"
+        case .openaiCleanupAPIKey: "OpenAI Cleanup API Key"
         case .anthropicAPIKey: "Anthropic API Key"
         case .groqAPIKey: "Groq API Key"
         case .cerebrasAPIKey: "Cerebras API Key"
@@ -27,6 +30,12 @@ enum KeychainKey: String, CaseIterable {
         case .awsBedrockAPIKey: "Bedrock API Key"
         case .awsRegion: "AWS Region"
         }
+    }
+
+    /// The shared key used when this one isn't saved. A saved key that can't
+    /// be read never falls back: the shared key belongs to another service.
+    var fallback: KeychainKey? {
+        self == .openaiCleanupAPIKey ? .openaiAPIKey : nil
     }
 }
 
@@ -58,22 +67,38 @@ final class KeychainManager {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Whether an item is stored, without asking for its secret, so this
+    /// never prompts for access. Only "not found" counts as missing.
+    func exists(_ key: KeychainKey) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key.rawValue,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) != errSecItemNotFound
+    }
+
+    /// Updates the stored item, or adds one when there is none, so a failed
+    /// save keeps the old value.
     @discardableResult
     func set(_ key: KeychainKey, value: String) -> Bool {
-        // Delete existing value first
-        delete(key)
-
         guard let data = value.data(using: .utf8) else { return false }
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: key.rawValue,
+        ]
+        let attributes: [String: Any] = [
             kSecValueData as String: data,
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlocked,
         ]
 
-        let status = SecItemAdd(query as CFDictionary, nil)
+        var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+        }
         return status == errSecSuccess
     }
 
@@ -88,17 +113,27 @@ final class KeychainManager {
         let status = SecItemDelete(query as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
+}
 
+extension SecretStore {
     func has(_ key: KeychainKey) -> Bool {
         get(key) != nil
     }
 
+    /// The secret to use for `key`: its own, or its fallback's when `key` is
+    /// confirmed missing. `nil` when `key` is stored but can't be read.
+    func secretInUse(_ key: KeychainKey) -> String? {
+        if let own = get(key) { return own }
+        guard let fallback = key.fallback, !exists(key) else { return nil }
+        return get(fallback)
+    }
+
     /// Check if all required keys for a provider are configured.
     func hasKeysFor(stt provider: STTProviderID) -> Bool {
-        provider.keychainKeys.allSatisfy { has($0) }
+        provider.keychainKeys.allSatisfy { secretInUse($0) != nil }
     }
 
     func hasKeysFor(llm provider: LLMProviderID) -> Bool {
-        provider.keychainKeys.allSatisfy { has($0) }
+        provider.keychainKeys.allSatisfy { secretInUse($0) != nil }
     }
 }

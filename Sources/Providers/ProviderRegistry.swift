@@ -5,11 +5,11 @@ import Foundation
 /// The registry reads API keys from the Keychain and instantiates
 /// the appropriate provider. Returns nil if required keys are missing.
 final class ProviderRegistry {
-    private let keychain: KeychainManager
+    private let keychain: SecretStore
     private let httpClient: ProviderHTTPClient
 
     init(
-        keychain: KeychainManager = .shared,
+        keychain: SecretStore = KeychainManager.shared,
         httpClient: ProviderHTTPClient
     ) {
         self.keychain = keychain
@@ -78,7 +78,7 @@ final class ProviderRegistry {
     func makeLLMProvider(for id: LLMProviderID) -> (any LLMProvider)? {
         switch id {
         case .openai:
-            guard let key = keychain.get(.openaiAPIKey) else { return nil }
+            guard let key = keychain.secretInUse(.openaiCleanupAPIKey) else { return nil }
             let baseURL = Self.baseURLOverride(forKey: "openaiLLMBaseURL")
             return OpenAILLM(
                 apiKey: key,

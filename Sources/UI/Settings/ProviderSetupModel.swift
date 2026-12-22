@@ -8,6 +8,8 @@ import SwiftUI
 /// never touch the user's real Keychain items.
 protocol SecretStore: AnyObject {
     func get(_ key: KeychainKey) -> String?
+    /// Whether the key is stored, even if its value can't be read.
+    func exists(_ key: KeychainKey) -> Bool
     @discardableResult func set(_ key: KeychainKey, value: String) -> Bool
     @discardableResult func delete(_ key: KeychainKey) -> Bool
 }
@@ -29,6 +31,7 @@ extension KeychainKey {
     var placeholder: String {
         switch self {
         case .openaiAPIKey: "Paste your OpenAI key (sk-...)"
+        case .openaiCleanupAPIKey: "Paste a key for cleanup only (sk-...)"
         case .anthropicAPIKey: "Paste your Anthropic key (sk-ant-...)"
         case .groqAPIKey: "Paste your Groq key (gsk_...)"
         case .cerebrasAPIKey: "Paste your Cerebras key"
@@ -218,6 +221,7 @@ final class ProviderCredentials: ObservableObject {
 
     private let store: SecretStore
     private var cache: [KeychainKey: String?] = [:]
+    private var unreadable: [KeychainKey: Bool] = [:]
     var onChange: (() -> Void)?
 
     init(store: SecretStore) {
@@ -226,6 +230,7 @@ final class ProviderCredentials: ObservableObject {
 
     func reload() {
         cache.removeAll()
+        unreadable.removeAll()
         revision += 1
     }
 
@@ -234,7 +239,52 @@ final class ProviderCredentials: ObservableObject {
     }
 
     func status(for keys: [KeychainKey]) -> ProviderSetupStatus {
-        ProviderSetupStatus.derive(requiredKeys: keys, has: has)
+        ProviderSetupStatus.derive(requiredKeys: keys, has: { keyInUse($0) != nil })
+    }
+
+    /// The key a provider really uses for `key`: its own, or the shared one
+    /// it falls back to. The same rule as `SecretStore.secretInUse`.
+    func keyInUse(_ key: KeychainKey) -> KeychainKey? {
+        if has(key) { return key }
+        guard let fallback = key.fallback, !isUnreadable(key), has(fallback) else { return nil }
+        return fallback
+    }
+
+    /// A key with a fallback that is stored but can't be read, so the
+    /// fallback must not be used. Always `false` for other keys.
+    func isUnreadable(_ key: KeychainKey) -> Bool {
+        guard key.fallback != nil, !has(key) else { return false }
+        if let cached = unreadable[key] { return cached }
+        let value = store.exists(key)
+        unreadable[key] = value
+        return value
+    }
+
+    /// Says which key is in use, for a key that can fall back to a shared
+    /// one. `nil` for every other key.
+    func sourceNote(for key: KeychainKey) -> String? {
+        guard let fallback = key.fallback else { return nil }
+        if isUnreadable(key) {
+            return "A cleanup key is saved, but macOS didn't let Whispur read it. Paste it again, or remove it to share the key from OpenAI speech."
+        }
+        switch keyInUse(key) {
+        case key: return "Cleanup uses its own key. Speech never uses it."
+        case fallback: return "Using the key shared with OpenAI speech (\(displayValue(fallback) ?? KeyMasking.dots)). Add one here to give cleanup its own."
+        default: return "Used only for cleanup. If you save a key for OpenAI speech instead, cleanup shares it."
+        }
+    }
+
+    /// What removing `key` means for the user, shown before they confirm.
+    func removalNote(for key: KeychainKey, providerName: String) -> String {
+        if let fallback = key.fallback {
+            return has(fallback)
+                ? "Cleanup goes back to the key shared with OpenAI speech."
+                : "Cleanup stops using OpenAI until you add a key again."
+        }
+        if key == .openaiAPIKey, has(.openaiCleanupAPIKey) {
+            return "Speech stops using OpenAI until you add a key again. Cleanup keeps its own key."
+        }
+        return "Whispur stops using \(providerName) until you add a key again."
     }
 
     /// Key status, or the model's for a provider that runs a downloaded
@@ -270,8 +320,15 @@ final class ProviderCredentials: ObservableObject {
         guard let value = KeyEntryCommitPolicy.committableValue(draft: draft, stored: storedValue(key)) else {
             return false
         }
-        guard store.set(key, value: value) else { return false }
+        guard store.set(key, value: value) else {
+            // Read the store again, so Settings shows what is really saved.
+            cache.removeValue(forKey: key)
+            unreadable[key] = nil
+            changed()
+            return false
+        }
         cache[key] = .some(value)
+        unreadable[key] = nil
         changed()
         return true
     }
@@ -279,6 +336,7 @@ final class ProviderCredentials: ObservableObject {
     func remove(_ key: KeychainKey) {
         store.delete(key)
         cache[key] = .some(nil)
+        unreadable[key] = nil
         changed()
     }
 
@@ -360,7 +418,7 @@ extension STTProviderID {
         switch self {
         case .apple: "Runs on-device. No key needed."
         case .parakeet: "NVIDIA Parakeet on this Mac's Neural Engine. No key, and recordings never leave the Mac. Covers English, Spanish and 23 other European languages."
-        case .openai: "GPT Transcribe through the OpenAI API, or any compatible gateway. Whisper shuts down in February 2027."
+        case .openai: "GPT Transcribe through the OpenAI API, or any compatible gateway. Whisper shuts down in February 2027. OpenAI cleanup shares this key unless it has its own."
         case .groqWhisper: "Fast hosted Whisper. Groq bills each recording as at least 10 seconds. Shares its key with Groq cleanup."
         case .deepgram: "Nova-3 transcription with multilingual auto-detect."
         case .elevenlabs: "Scribe v3 (default) or v2 transcription with key terms. Can stream while you talk."
