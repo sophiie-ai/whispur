@@ -6,16 +6,16 @@
     <description>Whispur update feed</description>
     <language>en</language>
     <item>
-      <title>Version 0.38.0</title>
-      <sparkle:version>3800</sparkle:version>
-      <sparkle:shortVersionString>0.38.0</sparkle:shortVersionString>
+      <title>Version 0.39.0</title>
+      <sparkle:version>3900</sparkle:version>
+      <sparkle:shortVersionString>0.39.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <pubDate>Wed, 09 Dec 2026 08:22:01 +0000</pubDate>
+      <pubDate>Tue, 22 Dec 2026 06:57:59 +0000</pubDate>
       <enclosure
-        url="https://github.com/sophiie-ai/whispur/releases/download/v0.38.0/Whispur.dmg"
-        length="8484832"
+        url="https://github.com/sophiie-ai/whispur/releases/download/v0.39.0/Whispur.dmg"
+        length="8497210"
         type="application/octet-stream"
-        sparkle:edSignature="wb35vEAOFeUCissHD0cbZMoAPUIVEad6LFA7v3OhatrXWh6ndurmeImhr6I6W2P293Cwdh94Rhmo5vKcLAlYAw==" />
+        sparkle:edSignature="eHARX6wWXQZtpxfUJcuUIQtwZa8MORiMiGpsoF4BzoUZ8KBgQiGXmSXDtF+D/lheiB/0DuE6Ugzj666nR2h4Aw==" />
     </item>
   </channel>
 </rss>
