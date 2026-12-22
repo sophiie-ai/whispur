@@ -5,8 +5,12 @@ import XCTest
 final class InMemorySecretStore: SecretStore {
     var values: [KeychainKey: String] = [:]
     var failsWrites = false
+    /// Stored keys whose value can't be read, like a denied access prompt.
+    var unreadable: Set<KeychainKey> = []
 
-    func get(_ key: KeychainKey) -> String? { values[key] }
+    func get(_ key: KeychainKey) -> String? { unreadable.contains(key) ? nil : values[key] }
+
+    func exists(_ key: KeychainKey) -> Bool { values[key] != nil }
 
     func set(_ key: KeychainKey, value: String) -> Bool {
         guard !failsWrites else { return false }
@@ -173,6 +177,33 @@ final class ProviderSetupTests: XCTestCase {
             XCTAssertEqual(store.hasKeysFor(llm: .openai), row.usedForCleanup != nil)
             XCTAssertEqual(store.hasKeysFor(stt: .openai), row.speech != nil)
         }
+    }
+
+    /// A saved cleanup key that can't be read must not hand the shared key
+    /// to the cleanup service.
+    @MainActor
+    func testUnreadableCleanupKeyNeverFallsBackToTheSharedKey() throws {
+        let store = InMemorySecretStore()
+        store.values = [.openaiAPIKey: Self.speechKey, .openaiCleanupAPIKey: Self.cleanupKey]
+        store.unreadable = [.openaiCleanupAPIKey]
+        let requestLog = ProviderRequestLog(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("requests-\(UUID().uuidString).json"))
+        let registry = ProviderRegistry(keychain: store, httpClient: ProviderHTTPClient(requestLog: requestLog))
+        XCTAssertNil(registry.makeLLMProvider(for: .openai))
+        XCTAssertFalse(store.hasKeysFor(llm: .openai))
+        XCTAssertEqual(Self.apiKey(of: registry.makeSTTProvider(for: .openai)), Self.speechKey, "Speech is unaffected")
+
+        let credentials = ProviderCredentials(store: store)
+        let check = try XCTUnwrap(ProviderKeyCheck.forCleanup(.openai))
+        XCTAssertNil(ProviderKeyTester.secret(for: check, credentials: credentials))
+        XCTAssertEqual(credentials.status(for: LLMProviderID.openai.setupDescriptor.keys), .needsKey)
+        XCTAssertEqual(credentials.status(for: STTProviderID.openai.setupDescriptor.keys), .ready)
+        let note = try XCTUnwrap(credentials.sourceNote(for: .openaiCleanupAPIKey))
+        XCTAssertFalse(note.contains("Using the key shared"), note)
+
+        // Removing it confirms it's missing, so the shared key applies again.
+        credentials.remove(.openaiCleanupAPIKey)
+        XCTAssertEqual(credentials.keyInUse(.openaiCleanupAPIKey), .openaiAPIKey)
+        XCTAssertEqual(Self.apiKey(of: registry.makeLLMProvider(for: .openai)), Self.speechKey)
     }
 
     private static func apiKey(of provider: Any?) -> String? {

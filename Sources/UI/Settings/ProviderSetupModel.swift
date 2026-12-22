@@ -8,6 +8,8 @@ import SwiftUI
 /// never touch the user's real Keychain items.
 protocol SecretStore: AnyObject {
     func get(_ key: KeychainKey) -> String?
+    /// Whether the key is stored, even if its value can't be read.
+    func exists(_ key: KeychainKey) -> Bool
     @discardableResult func set(_ key: KeychainKey, value: String) -> Bool
     @discardableResult func delete(_ key: KeychainKey) -> Bool
 }
@@ -219,6 +221,7 @@ final class ProviderCredentials: ObservableObject {
 
     private let store: SecretStore
     private var cache: [KeychainKey: String?] = [:]
+    private var unreadable: [KeychainKey: Bool] = [:]
     var onChange: (() -> Void)?
 
     init(store: SecretStore) {
@@ -227,6 +230,7 @@ final class ProviderCredentials: ObservableObject {
 
     func reload() {
         cache.removeAll()
+        unreadable.removeAll()
         revision += 1
     }
 
@@ -239,15 +243,30 @@ final class ProviderCredentials: ObservableObject {
     }
 
     /// The key a provider really uses for `key`: its own, or the shared one
-    /// it falls back to.
+    /// it falls back to. The same rule as `SecretStore.secretInUse`.
     func keyInUse(_ key: KeychainKey) -> KeychainKey? {
-        key.inUse(has: has)
+        if has(key) { return key }
+        guard let fallback = key.fallback, !isUnreadable(key), has(fallback) else { return nil }
+        return fallback
+    }
+
+    /// A key with a fallback that is stored but can't be read, so the
+    /// fallback must not be used. Always `false` for other keys.
+    func isUnreadable(_ key: KeychainKey) -> Bool {
+        guard key.fallback != nil, !has(key) else { return false }
+        if let cached = unreadable[key] { return cached }
+        let value = store.exists(key)
+        unreadable[key] = value
+        return value
     }
 
     /// Says which key is in use, for a key that can fall back to a shared
     /// one. `nil` for every other key.
     func sourceNote(for key: KeychainKey) -> String? {
         guard let fallback = key.fallback else { return nil }
+        if isUnreadable(key) {
+            return "A cleanup key is saved, but macOS didn't let Whispur read it. Paste it again, or remove it to share the key from OpenAI speech."
+        }
         switch keyInUse(key) {
         case key: return "Cleanup uses its own key. Speech never uses it."
         case fallback: return "Using the key shared with OpenAI speech (\(displayValue(fallback) ?? KeyMasking.dots)). Add one here to give cleanup its own."
@@ -303,6 +322,7 @@ final class ProviderCredentials: ObservableObject {
         }
         guard store.set(key, value: value) else { return false }
         cache[key] = .some(value)
+        unreadable[key] = nil
         changed()
         return true
     }
@@ -310,6 +330,7 @@ final class ProviderCredentials: ObservableObject {
     func remove(_ key: KeychainKey) {
         store.delete(key)
         cache[key] = .some(nil)
+        unreadable[key] = nil
         changed()
     }
 

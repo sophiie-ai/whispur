@@ -199,6 +199,10 @@ struct ProviderKeyField: View {
                 Button("Cancel", action: cancelReplace)
                     .buttonStyle(.sophiieSecondary)
                     .accessibilityLabel("Keep the saved \(providerName) key")
+            } else if credentials.isUnreadable(key) {
+                Button("Remove") { confirmsRemoval = true }
+                    .buttonStyle(.sophiieSecondary)
+                    .accessibilityLabel("Remove \(providerName) key")
             }
         }
     }

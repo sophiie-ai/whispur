@@ -78,7 +78,7 @@ final class ProviderRegistry {
     func makeLLMProvider(for id: LLMProviderID) -> (any LLMProvider)? {
         switch id {
         case .openai:
-            guard let key = keychain.get(.openaiCleanupAPIKey) ?? keychain.get(.openaiAPIKey) else { return nil }
+            guard let key = keychain.secretInUse(.openaiCleanupAPIKey) else { return nil }
             let baseURL = Self.baseURLOverride(forKey: "openaiLLMBaseURL")
             return OpenAILLM(
                 apiKey: key,

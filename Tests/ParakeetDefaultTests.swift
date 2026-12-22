@@ -488,6 +488,7 @@ private final class FakeModel: ParakeetModelDownloading {
 
 private final class EmptySecretStore: SecretStore {
     func get(_ key: KeychainKey) -> String? { nil }
+    func exists(_ key: KeychainKey) -> Bool { false }
     func set(_ key: KeychainKey, value: String) -> Bool { false }
     func delete(_ key: KeychainKey) -> Bool { true }
 }

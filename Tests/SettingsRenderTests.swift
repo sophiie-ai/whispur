@@ -144,8 +144,8 @@ final class SettingsRenderTests: XCTestCase {
         }
     }
 
-    /// The OpenAI cleanup panel with its own key, sharing the speech key, and
-    /// with neither.
+    /// The OpenAI cleanup panel with its own key, sharing the speech key,
+    /// with neither, and with its own key saved but unreadable.
     func testRenderOpenAICleanupKey() throws {
         let env = ProcessInfo.processInfo.environment
         try XCTSkipUnless(env["WHISPUR_RENDER_SETTINGS"] != nil, "Set WHISPUR_RENDER_SETTINGS to render Settings")
@@ -156,11 +156,13 @@ final class SettingsRenderTests: XCTestCase {
             ("own", [.openaiAPIKey: "sk-render-0000000000abcd", .openaiCleanupAPIKey: "sk-render-0000000000wxyz"]),
             ("shared", [.openaiAPIKey: "sk-render-0000000000abcd"]),
             ("none", [:]),
+            ("unreadable", [.openaiAPIKey: "sk-render-0000000000abcd", .openaiCleanupAPIKey: "sk-render-0000000000wxyz"]),
         ]
         for scheme in [ColorScheme.light, .dark] {
             for state in states {
                 let secrets = InMemorySecretStore()
                 secrets.values = state.keys
+                if state.name == "unreadable" { secrets.unreadable = [.openaiCleanupAPIKey] }
                 try render(
                     CleanupPanelPreview(credentials: ProviderCredentials(store: secrets)),
                     scheme: scheme,

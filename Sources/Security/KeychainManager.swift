@@ -32,16 +32,10 @@ enum KeychainKey: String, CaseIterable {
         }
     }
 
-    /// The shared key used when this one isn't saved.
+    /// The shared key used when this one isn't saved. A saved key that can't
+    /// be read never falls back: the shared key belongs to another service.
     var fallback: KeychainKey? {
         self == .openaiCleanupAPIKey ? .openaiAPIKey : nil
-    }
-
-    /// The key that is really used: this one when saved, otherwise its
-    /// fallback. `nil` when neither is saved.
-    func inUse(has: (KeychainKey) -> Bool) -> KeychainKey? {
-        if has(self) { return self }
-        return fallback.flatMap { has($0) ? $0 : nil }
     }
 }
 
@@ -71,6 +65,18 @@ final class KeychainManager {
             return nil
         }
         return String(data: data, encoding: .utf8)
+    }
+
+    /// Whether an item is stored, without asking for its secret, so this
+    /// never prompts for access. Only "not found" counts as missing.
+    func exists(_ key: KeychainKey) -> Bool {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key.rawValue,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) != errSecItemNotFound
     }
 
     @discardableResult
@@ -110,12 +116,20 @@ extension SecretStore {
         get(key) != nil
     }
 
+    /// The secret to use for `key`: its own, or its fallback's when `key` is
+    /// confirmed missing. `nil` when `key` is stored but can't be read.
+    func secretInUse(_ key: KeychainKey) -> String? {
+        if let own = get(key) { return own }
+        guard let fallback = key.fallback, !exists(key) else { return nil }
+        return get(fallback)
+    }
+
     /// Check if all required keys for a provider are configured.
     func hasKeysFor(stt provider: STTProviderID) -> Bool {
-        provider.keychainKeys.allSatisfy { $0.inUse(has: has) != nil }
+        provider.keychainKeys.allSatisfy { secretInUse($0) != nil }
     }
 
     func hasKeysFor(llm provider: LLMProviderID) -> Bool {
-        provider.keychainKeys.allSatisfy { $0.inUse(has: has) != nil }
+        provider.keychainKeys.allSatisfy { secretInUse($0) != nil }
     }
 }
