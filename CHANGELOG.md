@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.39.0](https://github.com/sophiie-ai/whispur/compare/v0.38.0...v0.39.0) (2026-12-22)
+
+
+### Features
+
+* **providers:** let OpenAI cleanup use its own API key ([#171](https://github.com/sophiie-ai/whispur/issues/171)) ([3d7cb30](https://github.com/sophiie-ai/whispur/commit/3d7cb3075692c4611a4882213b84629aec4608e0))
+
+
+### Bug Fixes
+
+* **onboarding:** explain Accessibility access before macOS asks for it ([#172](https://github.com/sophiie-ai/whispur/issues/172)) ([5682728](https://github.com/sophiie-ai/whispur/commit/5682728d6212aaaadc51fba8c19626b0245c900c))
+
 ## [0.38.0](https://github.com/sophiie-ai/whispur/compare/v0.37.3...v0.38.0) (2026-12-09)
 
 
