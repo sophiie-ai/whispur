@@ -5,10 +5,15 @@ import Foundation
 ///
 /// Uses Groq's OpenAI-compatible `/audio/transcriptions` endpoint. The response
 /// is returned as raw text (not JSON) to match the shape expected by the pipeline;
-/// script-guard re-runs ask for `verbose_json` to read the confidence.
+/// with several languages, requests ask for `verbose_json` to read the confidence.
 struct GroqWhisperSTT: STTProvider {
     static let providerID: STTProviderID = .groqWhisper
     static let defaultModel = "whisper-large-v3"
+
+    /// Whisper can hear accented English as Swedish and then writes Swedish.
+    /// On synthetic clips (both models) every wrong detection scored -0.167
+    /// or lower and every Swedish clip -0.113 or higher.
+    let languageDetectionFloor: Double? = -0.15
 
     private let apiKey: String
     private let httpClient: ProviderHTTPClient
@@ -135,6 +140,10 @@ enum WhisperVerboseTranscript {
             weighted += logprob * weight
             totalWeight += weight
         }
-        return ScoredTranscript(text: text, confidence: totalWeight > 0 ? weighted / totalWeight : nil)
+        return ScoredTranscript(
+            text: text,
+            confidence: totalWeight > 0 ? weighted / totalWeight : nil,
+            detectedLanguage: json["language"] as? String
+        )
     }
 }

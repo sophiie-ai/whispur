@@ -260,12 +260,12 @@ final class ProviderHTTPClient {
 
     /// Lists a script-guard firing in the Requests tab, next to the re-runs
     /// it caused.
-    func recordScriptGuard(providerID: String, summary: String, keptText: String) {
+    func recordScriptGuard(providerID: String, title: String, summary: String, keptText: String) {
         Task {
             await record(
                 providerID: providerID,
                 kind: .stt,
-                endpointURL: "Transcript in an unexpected script, re-ran per language",
+                endpointURL: title,
                 httpMethod: Self.scriptGuardMethod,
                 statusCode: nil,
                 durationMS: 0,

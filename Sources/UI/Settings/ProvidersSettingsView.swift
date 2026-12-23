@@ -109,7 +109,7 @@ struct ProvidersSettingsView: View {
     }
 
     private var languageSection: some View {
-        SettingsSection("Language", footer: "Leave it empty to let the provider detect the language. With two or more, providers that accept several get them all, and if a transcript comes back in a script none of your languages use (Arabic for a Spanish clip, say), Whispur transcribes it again in each of your languages and keeps the best.") {
+        SettingsSection("Language", footer: "Leave it empty to let the provider detect the language. With two or more, providers that accept several get them all, and if a transcript comes back in a script none of your languages use (Arabic for a Spanish clip, say), or Groq isn't sure which language it heard, Whispur transcribes it again in each of your languages and keeps the best.") {
             SettingsCard {
                 SpokenLanguagesRow(appState: appState)
             }

@@ -61,6 +61,15 @@ struct STTLanguageSelection: Equatable, Hashable {
     /// True when the user speaks two or more distinct languages.
     var isMultilingual: Bool { isoCodes.count >= 2 }
 
+    /// The ISO code of the user's language with this English name, as Whisper
+    /// reports it ("Swedish"), or nil when it isn't one of theirs.
+    func isoCode(named name: String) -> String? {
+        let english = Locale(identifier: "en")
+        return isoCodes.first {
+            english.localizedString(forLanguageCode: $0)?.caseInsensitiveCompare(name) == .orderedSame
+        }
+    }
+
     /// The selection narrowed to one of its languages, keeping the first
     /// BCP-47 code the user picked for it.
     func forcing(iso: String) -> STTLanguageSelection {

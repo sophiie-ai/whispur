@@ -10,14 +10,24 @@ private let logger = Logger(subsystem: "ai.sophiie.whispur", category: "ScriptGu
 /// a script none of the user's languages use (Whisper hearing a short
 /// Spanish clip as Arabic), the recording is transcribed again once per
 /// language, forced, in parallel, and the best of those wins.
+///
+/// The same happens when a provider with a `languageDetectionFloor` isn't
+/// confident: Whisper hearing accented English as Swedish writes Swedish,
+/// which the script check can't see because both use Latin letters.
 enum MultiLanguageTranscription {
     /// What the guard did, for the Requests log.
     struct GuardReport: Equatable {
+        enum Reason: Equatable {
+            case script(ScriptGuard.Check)
+            case lowConfidence(Double, detectedLanguage: String?)
+        }
+
         let provider: STTProviderID
         /// The transcript that failed the check.
         let rejected: String
-        let check: ScriptGuard.Check
-        /// One entry per forced re-run, in the order of the user's languages.
+        let reason: Reason
+        /// One entry per language, in the user's order: a forced re-run, or
+        /// the first transcript for the language it was detected as.
         let attempts: [Attempt]
         /// The ISO code whose re-run was kept, or nil when every re-run failed
         /// and the original was kept.
@@ -48,20 +58,40 @@ enum MultiLanguageTranscription {
         initial: String? = nil,
         onGuard: (GuardReport) -> Void = { _ in }
     ) async throws -> String {
-        let first: String
+        let floor = language.isMultilingual ? provider.languageDetectionFloor : nil
+        let scored: ScoredTranscript
         if let initial {
-            first = initial
+            scored = ScoredTranscript(text: initial, confidence: nil)
+        } else if floor != nil {
+            scored = try await provider.transcribeScored(fileURL: fileURL, language: language, vocabulary: vocabulary)
         } else {
-            first = try await provider.transcribe(fileURL: fileURL, language: language, vocabulary: vocabulary)
+            scored = ScoredTranscript(
+                text: try await provider.transcribe(fileURL: fileURL, language: language, vocabulary: vocabulary),
+                confidence: nil
+            )
         }
-        guard let check = ScriptGuard.check(first, for: language), check.fails else { return first }
+        let first = scored.text
 
-        let scripts = check.unexpectedScripts.map(\.rawValue).sorted().joined(separator: ", ")
-        logger.warning("\(providerID.rawValue, privacy: .public) transcript used \(scripts, privacy: .public); re-running per language")
+        let reason: GuardReport.Reason
+        // Forcing the detected language would only repeat the first request.
+        var known: GuardReport.Attempt?
+        if let check = ScriptGuard.check(first, for: language), check.fails {
+            reason = .script(check)
+            let scripts = check.unexpectedScripts.map(\.rawValue).sorted().joined(separator: ", ")
+            logger.warning("\(providerID.rawValue, privacy: .public) transcript used \(scripts, privacy: .public); re-running per language")
+        } else if let floor, let confidence = scored.confidence, confidence < floor, !first.isEmpty {
+            reason = .lowConfidence(confidence, detectedLanguage: scored.detectedLanguage)
+            if let iso = scored.detectedLanguage.flatMap(language.isoCode(named:)) {
+                known = .init(language: iso, text: first, confidence: confidence, error: nil)
+            }
+            logger.notice("\(providerID.rawValue, privacy: .public) wasn't confident in the language; re-running per language")
+        } else {
+            return first
+        }
 
         let languages = Array(language.isoCodes.prefix(maxForcedRuns))
         let attempts = await withTaskGroup(of: (Int, GuardReport.Attempt).self) { group in
-            for (index, iso) in languages.enumerated() {
+            for (index, iso) in languages.enumerated() where iso != known?.language {
                 group.addTask {
                     do {
                         let scored = try await provider.transcribeScored(
@@ -76,6 +106,7 @@ enum MultiLanguageTranscription {
                 }
             }
             var results: [(Int, GuardReport.Attempt)] = []
+            if let known { results.append((languages.firstIndex(of: known.language) ?? languages.count, known)) }
             for await result in group { results.append(result) }
             return results.sorted { $0.0 < $1.0 }.map(\.1)
         }
@@ -84,7 +115,7 @@ enum MultiLanguageTranscription {
         let report = GuardReport(
             provider: providerID,
             rejected: first,
-            check: check,
+            reason: reason,
             attempts: attempts,
             chosenLanguage: chosen?.language,
             chosenText: chosen?.text ?? first
@@ -119,12 +150,27 @@ enum MultiLanguageTranscription {
         }
     }
 
+    /// The Requests log entry's headline.
+    static func logTitle(_ report: GuardReport) -> String {
+        switch report.reason {
+        case .script: "Transcript in an unexpected script, re-ran per language"
+        case .lowConfidence: "Unsure which language was spoken, re-ran per language"
+        }
+    }
+
     /// One readable block for the Requests log.
     static func logSummary(_ report: GuardReport) -> String {
+        let why: String
+        switch report.reason {
+        case let .script(check):
+            why = "Language check: the transcript used \(check.unexpectedScripts.map(\.rawValue).sorted().joined(separator: ", ")) letters (\(check.unexpectedLetters) of \(check.totalLetters)), which none of your languages use."
+        case let .lowConfidence(confidence, detected):
+            why = "Language check: the provider heard \(detected ?? "an unnamed language") but wasn't confident (avg logprob \(String(format: "%.2f", confidence)))."
+        }
         var lines = [
-            "Script guard: the transcript used \(report.check.unexpectedScripts.map(\.rawValue).sorted().joined(separator: ", ")) letters (\(report.check.unexpectedLetters) of \(report.check.totalLetters)), which none of your languages use.",
-            "Rejected: \(report.rejected)",
-            "Re-ran once per language:",
+            why,
+            "First transcript: \(report.rejected)",
+            "Compared per language:",
         ]
         for attempt in report.attempts {
             let confidence = attempt.confidence.map { String(format: " (avg logprob %.2f)", $0) } ?? ""

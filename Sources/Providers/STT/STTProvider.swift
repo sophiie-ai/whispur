@@ -111,6 +111,11 @@ struct STTModelOption: Equatable, Identifiable {
 protocol STTProvider {
     static var providerID: STTProviderID { get }
 
+    /// Confidence under which this provider's language auto-detect can't be
+    /// trusted for someone who speaks several languages, on the scale of
+    /// `ScoredTranscript.confidence`. Nil when it hasn't been measured.
+    var languageDetectionFloor: Double? { get }
+
     /// Transcribe an audio file and return the raw text.
     /// - Parameters:
     ///   - fileURL: Path to a 16kHz mono WAV file.
@@ -133,6 +138,8 @@ protocol STTProvider {
 }
 
 extension STTProvider {
+    var languageDetectionFloor: Double? { nil }
+
     func transcribeScored(fileURL: URL, language: STTLanguageSelection, vocabulary: [String]) async throws -> ScoredTranscript {
         ScoredTranscript(text: try await transcribe(fileURL: fileURL, language: language, vocabulary: vocabulary), confidence: nil)
     }
@@ -145,6 +152,9 @@ struct ScoredTranscript: Equatable {
     /// over segments by duration): closer to 0 is more confident. Nil when
     /// the provider doesn't report one.
     let confidence: Double?
+    /// The language the provider wrote the transcript in, by English name
+    /// ("Swedish"). Nil when it doesn't say.
+    var detectedLanguage: String? = nil
 }
 
 // MARK: - Errors
