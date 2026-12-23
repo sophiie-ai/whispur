@@ -312,7 +312,7 @@ private struct RequestsInspectorPane: View {
     }
 
     private func statusLabel(for entry: ProviderRequestLogEntry) -> String {
-        if entry.isScriptGuard { return "Script guard" }
+        if entry.isScriptGuard { return "Language check" }
         if entry.isOnDevice { return entry.errorMessage == nil ? "On device" : "Failed" }
         if let statusCode = entry.statusCode {
             return "\(statusCode)"

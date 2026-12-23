@@ -1523,6 +1523,7 @@ final class DictationPipeline: ObservableObject {
             onGuard: { [httpClient] report in
                 httpClient?.recordScriptGuard(
                     providerID: report.provider.rawValue,
+                    title: MultiLanguageTranscription.logTitle(report),
                     summary: MultiLanguageTranscription.logSummary(report),
                     keptText: report.chosenText
                 )

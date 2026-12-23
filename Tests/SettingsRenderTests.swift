@@ -385,7 +385,7 @@ final class SettingsRenderTests: XCTestCase {
                     httpMethod: ProviderHTTPClient.scriptGuardMethod,
                     statusCode: nil,
                     durationMS: 0,
-                    requestSummary: "Script guard: the transcript used arabic letters (6 of 6), which none of your languages use.",
+                    requestSummary: "Language check: the transcript used arabic letters (6 of 6), which none of your languages use.",
                     responseBodyPreview: "Hola, qué tal.",
                     errorMessage: nil
                 ))

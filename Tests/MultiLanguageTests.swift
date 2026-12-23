@@ -6,6 +6,7 @@ import XCTest
 final class FakeSTT: STTProvider, @unchecked Sendable {
     static let providerID: STTProviderID = .groqWhisper
 
+    var languageDetectionFloor: Double?
     var answers: [String: Result<ScoredTranscript, Error>] = [:]
     private let lock = NSLock()
     private var _calls: [STTLanguageSelection] = []
@@ -329,6 +330,69 @@ final class MultiLanguageTranscriptionTests: XCTestCase {
         } catch {
             XCTAssertNotNil(error as? STTError)
         }
+    }
+
+    // MARK: Low confidence
+
+    private let englishSwedish = STTLanguageSelection(codes: ["en-US", "sv-SE"])
+
+    /// Accented English that Whisper detects as Swedish.
+    private func misheardEnglish() -> FakeSTT {
+        let fake = FakeSTT()
+        fake.languageDetectionFloor = -0.15
+        fake.answers[""] = .success(ScoredTranscript(text: "Kan ju sända med ett report", confidence: -0.35, detectedLanguage: "Swedish"))
+        fake.answers["en"] = .success(ScoredTranscript(text: "Can you send me the report", confidence: -0.26))
+        return fake
+    }
+
+    func testUnsureDetectionTriesTheOtherLanguageAndKeepsTheMostConfident() async throws {
+        let fake = misheardEnglish()
+        let (text, reports) = try await run(fake, englishSwedish)
+        XCTAssertEqual(text, "Can you send me the report")
+        XCTAssertEqual(fake.calls.map { $0.singleISOCode ?? "" }, ["", "en"], "Swedish was already transcribed")
+        XCTAssertEqual(reports.first?.attempts.map(\.language), ["en", "sv"])
+        XCTAssertEqual(reports.first?.chosenLanguage, "en")
+    }
+
+    func testUnsureDetectionKeepsTheFirstTranscriptWhenItWinsOrTheReRunFails() async throws {
+        let fake = misheardEnglish()
+        fake.answers["en"] = .success(ScoredTranscript(text: "Can use end", confidence: -0.9))
+        var (text, _) = try await run(fake, englishSwedish)
+        XCTAssertEqual(text, "Kan ju sända med ett report")
+        fake.answers["en"] = nil
+        (text, _) = try await run(fake, englishSwedish)
+        XCTAssertEqual(text, "Kan ju sända med ett report")
+    }
+
+    func testDetectionOutsideTheUsersLanguagesReRunsAllOfThem() async throws {
+        let fake = misheardEnglish()
+        fake.answers[""] = .success(ScoredTranscript(text: "Io il bitere", confidence: -0.39, detectedLanguage: "Italian"))
+        fake.answers["sv"] = .success(ScoredTranscript(text: "Jo, il biter", confidence: -0.72))
+        let (text, _) = try await run(fake, englishSwedish)
+        XCTAssertEqual(text, "Can you send me the report")
+        XCTAssertEqual(fake.calls.count, 3)
+    }
+
+    func testConfidentAutoAndUnmeasuredTranscriptsMakeOneRequest() async throws {
+        let confident = misheardEnglish()
+        confident.answers[""] = .success(ScoredTranscript(text: "Hej, hur mår du?", confidence: -0.09, detectedLanguage: "Swedish"))
+        _ = try await run(confident, englishSwedish)
+        XCTAssertEqual(confident.calls.count, 1)
+
+        let auto = misheardEnglish()
+        _ = try await run(auto, .auto)
+        XCTAssertEqual(auto.calls.count, 1, "Auto-detect has no languages to try")
+
+        let unmeasured = misheardEnglish()
+        unmeasured.languageDetectionFloor = nil
+        _ = try await run(unmeasured, englishSwedish)
+        XCTAssertEqual(unmeasured.calls.count, 1)
+    }
+
+    func testWhisperLanguageNamesMatchTheUsersLanguages() {
+        XCTAssertEqual(WhisperVerboseTranscript.parse(Data(#"{"text":"Hej","language":"Swedish"}"#.utf8)).detectedLanguage, "Swedish")
+        XCTAssertEqual(englishSwedish.isoCode(named: "swedish"), "sv")
+        XCTAssertNil(englishSwedish.isoCode(named: "Italian"))
     }
 
     func testReRunsAreCapped() async throws {
