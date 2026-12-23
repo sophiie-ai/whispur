@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.39.1](https://github.com/sophiie-ai/whispur/compare/v0.39.0...v0.39.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **stt:** compare languages when Groq isn't sure which one it heard ([#175](https://github.com/sophiie-ai/whispur/issues/175)) ([702b0ef](https://github.com/sophiie-ai/whispur/commit/702b0efdb62721aff3e0b07104a2865893bac057))
+
 ## [0.39.0](https://github.com/sophiie-ai/whispur/compare/v0.38.0...v0.39.0) (2026-12-22)
 
 
