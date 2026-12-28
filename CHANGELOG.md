@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.40.0](https://github.com/sophiie-ai/whispur/compare/v0.39.1...v0.40.0) (2026-12-28)
+
+
+### Features
+
+* **providers:** support a custom base URL and model for Deepgram ([#180](https://github.com/sophiie-ai/whispur/issues/180)) ([1f0b435](https://github.com/sophiie-ai/whispur/commit/1f0b43543bba5bcd3ffc4876d83daed422f65ae4))
+
+
+### Bug Fixes
+
+* **audio:** recover when the microphone delivers no audio ([#181](https://github.com/sophiie-ai/whispur/issues/181)) ([e1b746a](https://github.com/sophiie-ai/whispur/commit/e1b746ae376e047d1fb7b555c0990f07ceceba30))
+
 ## [0.39.1](https://github.com/sophiie-ai/whispur/compare/v0.39.0...v0.39.1) (2026-12-23)
 
 
