@@ -237,6 +237,54 @@ final class NetworkResilienceTests: XCTestCase {
         XCTAssertEqual(r8, "From Parakeet")
     }
 
+    /// A mistyped custom URL is the user's to fix: nothing is sent, and it
+    /// isn't treated as a missing key or an unreachable provider.
+    @MainActor
+    func testAnInvalidDeepgramURLSendsNothingAndTellsTheUser() async throws {
+        let key = DeepgramSTT.baseURLStorageKey
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        UserDefaults.standard.set("speech.example.com/v1", forKey: key)
+
+        let keys = InMemorySecretStore()
+        keys.values[.deepgramAPIKey] = "test-key"
+        let (client, _) = makeClient()
+        let history = PipelineHistoryStore(fileURL: scratch.appendingPathComponent("history.json"))
+        let pipeline = DictationPipeline(
+            recorder: AudioRecorder(),
+            registry: ProviderRegistry(keychain: keys, httpClient: client),
+            historyStore: history,
+            httpClient: client
+        )
+        pipeline.selectedSTT = .deepgram
+        pipeline.sttLanguageSelection = STTLanguageSelection(codes: ["en-US", "es-ES"])
+        pipeline.parakeetInstalled = { true }
+        // Never paste or play a sound, even if this test fails.
+        pipeline.deliverInsteadOfPasting = { _ in true }
+        pipeline.soundVolume = 0
+        var usedParakeet = false
+        pipeline.sttProviderOverride = { id in
+            guard id == .parakeet else { return nil }
+            usedParakeet = true
+            return TextFake(text: "From Parakeet")
+        }
+
+        let id = UUID()
+        await pipeline.processRecordingForTesting(
+            at: try makeWAV(seconds: 1),
+            metrics: DiagnosticsTestSupport.speechMetrics(),
+            dictationID: id
+        )
+
+        let message = "Deepgram error: The custom base URL isn't valid. It needs to start with https://. "
+            + "Fix it in Settings → Providers → Deepgram → Advanced."
+        guard case let .error(shown) = pipeline.phase else { return XCTFail("Expected an error, got \(pipeline.phase)") }
+        XCTAssertEqual(shown, message)
+        XCTAssertEqual(history.diagnostics.item(id)?.errorMessage, message)
+        XCTAssertEqual(ScriptedProtocol.requestCount, 0)
+        XCTAssertFalse(usedParakeet)
+    }
+
     @MainActor
     func testARetryFromActivityStaysWithTheChosenProvider() async throws {
         let pipeline = makePipeline()

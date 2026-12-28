@@ -96,6 +96,12 @@ enum STTProviderID: String, Codable, CaseIterable, Identifiable {
         case .deepgram, .metaMuse, .apple, .parakeet: nil
         }
     }
+
+    /// UserDefaults key for a typed model on a provider that has a custom
+    /// model field but no picker.
+    var customModelStorageKey: String? {
+        self == .deepgram ? "deepgramSTTModel" : nil
+    }
 }
 
 /// One entry in a speech provider's model picker.

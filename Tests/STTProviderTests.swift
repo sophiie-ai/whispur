@@ -62,7 +62,7 @@ final class STTProviderTests: XCTestCase {
     }
 
     func testSpeechModelStorageKeysAreUnique() {
-        let keys = STTProviderID.allCases.compactMap(\.modelStorageKey)
+        let keys = STTProviderID.allCases.flatMap { [$0.modelStorageKey, $0.customModelStorageKey].compactMap { $0 } }
         XCTAssertEqual(keys.count, Set(keys).count)
         for provider in STTProviderID.allCases {
             XCTAssertEqual(provider.modelStorageKey == nil, provider.modelOptions.isEmpty, provider.rawValue)
@@ -72,7 +72,7 @@ final class STTProviderTests: XCTestCase {
     func testSpeechModelResolutionFollowsTheDefaultUntilChosen() {
         let defaults = UserDefaults.standard
         for provider in STTProviderID.allCases {
-            guard let key = provider.modelStorageKey else {
+            guard let key = provider.modelStorageKey ?? provider.customModelStorageKey else {
                 XCTAssertNil(ProviderRegistry.sttModel(for: provider))
                 continue
             }
@@ -93,6 +93,99 @@ final class STTProviderTests: XCTestCase {
         XCTAssertEqual(STTProviderID.groqWhisper.setupDescriptor.modelPicker?.storageKey, "groqWhisperSTTModel")
         XCTAssertNil(STTProviderID.apple.setupDescriptor.modelPicker)
         XCTAssertNil(STTProviderID.deepgram.setupDescriptor.modelPicker)
+    }
+
+    // MARK: - Deepgram
+
+    func testDeepgramRequestIsUnchangedWithoutOverrides() async throws {
+        let request = try await deepgramRequest(baseURL: nil, model: nil)
+        let url = "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&punctuate=true&keyterm=Whispur&language=en-US"
+        XCTAssertEqual(request.url?.absoluteString, url)
+        let blank = try await deepgramRequest(baseURL: "  ", model: "  ")
+        XCTAssertEqual(blank.url?.absoluteString, url)
+        XCTAssertEqual(request.httpMethod, "POST")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Token test-key")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "audio/wav")
+    }
+
+    func testDeepgramUsesTheCustomBaseURLAndModel() async throws {
+        let request = try await deepgramRequest(baseURL: " https://speech.example.com/v1/ ", model: " green-s ")
+        XCTAssertEqual(
+            request.url?.absoluteString,
+            "https://speech.example.com/v1/listen?model=green-s&smart_format=true&punctuate=true&keyterm=Whispur&language=en-US"
+        )
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Token test-key")
+    }
+
+    func testDeepgramBaseURLFromTheCustomSetting() {
+        for blank in [nil, "", "  \n"] {
+            XCTAssertEqual(DeepgramSTT.baseURL(custom: blank), DeepgramSTT.defaultBaseURL)
+        }
+        for text in [
+            "https://speech.example.com/v1",
+            "https://speech.example.com/v1/listen",
+            " https://speech.example.com/v1/listen/ ",
+            "https://speech.example.com/v1/listen?model=green-s",
+        ] {
+            XCTAssertEqual(DeepgramSTT.baseURL(custom: text), "https://speech.example.com/v1", text)
+        }
+        XCTAssertEqual(DeepgramSTT.baseURL(custom: "https://x.example.com/listen/listen"), "https://x.example.com/listen", "Only one is stripped")
+        for text in ["speech.example.com/v1", "ftp://speech.example.com", "https://", "https:/v1", "nonsense"] {
+            XCTAssertNil(DeepgramSTT.baseURL(custom: text), text)
+        }
+    }
+
+    func testBaseURLWarningSaysWhatEachProviderDoes() throws {
+        let deepgram = try XCTUnwrap(STTProviderID.deepgram.setupDescriptor.overrides.first)
+        let openai = try XCTUnwrap(STTProviderID.openai.setupDescriptor.overrides.first)
+        XCTAssertEqual(
+            deepgram.warning(for: "speech.example.com/v1"),
+            "Not a valid URL, so dictation with Deepgram won't work. It needs to start with https://."
+        )
+        XCTAssertEqual(openai.warning(for: "speech.example.com/v1"), "Not an http or https URL, so Whispur keeps using the default.")
+        for field in [deepgram, openai] {
+            XCTAssertNil(field.warning(for: "  "))
+            XCTAssertNil(field.warning(for: "https://speech.example.com/v1"))
+        }
+    }
+
+    func testDeepgramOffersCustomFieldsWithoutAPicker() {
+        let descriptor = STTProviderID.deepgram.setupDescriptor
+        XCTAssertNil(descriptor.modelPicker)
+        XCTAssertEqual(descriptor.overrides.map(\.storageKey), [DeepgramSTT.baseURLStorageKey, STTProviderID.deepgram.customModelStorageKey])
+        XCTAssertEqual(descriptor.overrides.map(\.defaultValue), ["https://api.deepgram.com/v1", "nova-3"])
+    }
+
+    /// The request the registry's Deepgram provider sends with these
+    /// settings. Nothing leaves the Mac: `DeepgramStub` answers it.
+    private func deepgramRequest(baseURL: String?, model: String?) async throws -> URLRequest {
+        let defaults = UserDefaults.standard
+        let settings = [DeepgramSTT.baseURLStorageKey: baseURL, "deepgramSTTModel": model]
+        let saved = settings.keys.map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in saved { defaults.set(value, forKey: key) } }
+        for (key, value) in settings { defaults.set(value, forKey: key) }
+
+        // Not real audio, so it is uploaded as is.
+        let audio = FileManager.default.temporaryDirectory.appendingPathComponent("deepgram-\(UUID().uuidString).wav")
+        try Data("audio".utf8).write(to: audio)
+        defer { try? FileManager.default.removeItem(at: audio) }
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [DeepgramStub.self]
+        let log = await ProviderRequestLog(fileURL: audio.appendingPathExtension("json"))
+        defer { try? FileManager.default.removeItem(at: audio.appendingPathExtension("json")) }
+        let keys = InMemorySecretStore()
+        keys.values[.deepgramAPIKey] = "test-key"
+        let registry = ProviderRegistry(
+            keychain: keys,
+            httpClient: ProviderHTTPClient(session: URLSession(configuration: configuration), requestLog: log)
+        )
+
+        DeepgramStub.lastRequest = nil
+        let provider = try XCTUnwrap(registry.makeSTTProvider(for: .deepgram))
+        let text = try await provider.transcribe(fileURL: audio, language: .single(code: "en-US"), vocabulary: ["Whispur"])
+        XCTAssertEqual(text, "Hello there.")
+        return try XCTUnwrap(DeepgramStub.lastRequest)
     }
 
     // MARK: - Mistral
@@ -203,4 +296,22 @@ final class STTProviderTests: XCTestCase {
         XCTAssertEqual(joined, "First part, second part.")
         XCTAssertEqual(AppleSpeechEngineChoice.joinedTranscript([]), "")
     }
+}
+
+/// Records the request and answers with a Deepgram-shaped transcript.
+private final class DeepgramStub: URLProtocol {
+    nonisolated(unsafe) static var lastRequest: URLRequest?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        Self.lastRequest = request
+        let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(#"{"results":{"channels":[{"alternatives":[{"transcript":"Hello there."}]}]}}"#.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

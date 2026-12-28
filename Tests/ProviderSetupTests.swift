@@ -340,6 +340,19 @@ final class ProviderSetupTests: XCTestCase {
         XCTAssertEqual(fallback.url?.absoluteString, "https://api.openai.com/v1/models")
     }
 
+    func testDeepgramKeyCheckIsUnavailableWithACustomBaseURL() throws {
+        let deepgram = try XCTUnwrap(ProviderKeyCheck.forSpeech(.deepgram))
+        XCTAssertNil(deepgram.makeRequest(secret: "k", baseURLOverride: { _ in "https://speech.example.com/v1" }))
+
+        XCTAssertTrue(deepgram.isAvailable(customBaseURL: nil))
+        XCTAssertTrue(deepgram.isAvailable(customBaseURL: "  "))
+        XCTAssertFalse(deepgram.isAvailable(customBaseURL: "https://speech.example.com/v1"))
+        XCTAssertFalse(deepgram.isAvailable(customBaseURL: "speech.example.com/v1"), "A mistyped URL still means the key isn't Deepgram's")
+
+        let openai = try XCTUnwrap(ProviderKeyCheck.forSpeech(.openai))
+        XCTAssertTrue(openai.isAvailable(customBaseURL: "https://speech.example.com/v1"), "Only Deepgram's check depends on its base URL")
+    }
+
     func testKeyCheckOutcomeUsesProviderMessage() {
         XCTAssertEqual(ProviderKeyCheck.outcome(statusCode: 200, providerMessage: nil, providerName: "Groq"), .passed("Groq accepted this key."))
         XCTAssertEqual(

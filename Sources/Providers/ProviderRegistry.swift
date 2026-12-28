@@ -37,7 +37,12 @@ final class ProviderRegistry {
             )
         case .deepgram:
             guard let key = keychain.get(.deepgramAPIKey) else { return nil }
-            return DeepgramSTT(apiKey: key, httpClient: httpClient)
+            return DeepgramSTT(
+                apiKey: key,
+                httpClient: httpClient,
+                customBaseURL: UserDefaults.standard.string(forKey: DeepgramSTT.baseURLStorageKey),
+                model: Self.sttModel(for: id) ?? DeepgramSTT.defaultModel
+            )
         case .elevenlabs:
             guard let key = keychain.get(.elevenlabsAPIKey) else { return nil }
             return ElevenLabsSTT(
@@ -135,9 +140,10 @@ final class ProviderRegistry {
     }
 
     /// The user's model choice for a speech provider, or its default.
-    /// `nil` for providers without a model picker.
+    /// `nil` for providers without a model picker, unless the user typed a
+    /// custom model.
     static func sttModel(for id: STTProviderID) -> String? {
-        guard let key = id.modelStorageKey else { return id.defaultModel }
+        guard let key = id.modelStorageKey ?? id.customModelStorageKey else { return id.defaultModel }
         return textOverride(forKey: key) ?? id.defaultModel
     }
 

@@ -6,6 +6,8 @@ import SwiftUI
 struct ProviderOverrideField: View {
     let field: ProviderDescriptor.OverrideField
     let providerName: String
+    /// Called with the field's text as it changes, before it is saved.
+    var onEdit: (String) -> Void = { _ in }
 
     @State private var value = ""
     @FocusState private var isFocused: Bool
@@ -15,12 +17,6 @@ struct ProviderOverrideField: View {
     }
 
     @State private var stored = ""
-
-    /// The registry ignores a base URL that isn't http(s), so say so instead
-    /// of letting the user think it took effect.
-    private var isIgnoredURL: Bool {
-        field.kind == .baseURL && !trimmed.isEmpty && ProviderRegistry.normalizedBaseURL(trimmed) == nil
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -56,8 +52,8 @@ struct ProviderOverrideField: View {
                 .accessibilityLabel("\(providerName) \(field.label)")
                 .accessibilityHint("Leave empty to use \(field.defaultValue)")
 
-            if isIgnoredURL {
-                Text("Not an http or https URL, so Whispur keeps using the default.")
+            if let warning = field.warning(for: value) {
+                Text(warning)
                     .font(SophiieTheme.Typography.caption)
                     .foregroundStyle(SophiieTheme.Palette.warning)
             }
@@ -67,6 +63,7 @@ struct ProviderOverrideField: View {
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             value = stored
         }
+        .onChange(of: value) { _, text in onEdit(text) }
         .onChange(of: isFocused) { wasFocused, focused in
             if wasFocused && !focused { commit() }
         }

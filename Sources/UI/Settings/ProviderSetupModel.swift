@@ -371,6 +371,21 @@ struct ProviderDescriptor: Identifiable, Equatable {
         let defaultValue: String
 
         var id: String { storageKey }
+
+        /// What an unusable base URL means for the user, or `nil` when `text`
+        /// is fine. Most providers ignore one; Deepgram refuses to dictate.
+        func warning(for text: String) -> String? {
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard kind == .baseURL, !text.isEmpty else { return nil }
+            if storageKey == DeepgramSTT.baseURLStorageKey {
+                return DeepgramSTT.baseURL(custom: text) == nil
+                    ? "Not a valid URL, so dictation with Deepgram won't work. It needs to start with https://."
+                    : nil
+            }
+            return ProviderRegistry.normalizedBaseURL(text) == nil
+                ? "Not an http or https URL, so Whispur keeps using the default."
+                : nil
+        }
     }
 
     /// `stt.openai`, `llm.anthropic`, and so on. Unique across sections.
@@ -403,15 +418,27 @@ extension STTProviderID {
             keys: keychainKeys,
             note: setupNote,
             keyCheck: ProviderKeyCheck.forSpeech(self),
-            overrides: self == .openai
-                ? [
-                    .init(kind: .baseURL, storageKey: "openaiSTTBaseURL", label: "Custom Base URL", defaultValue: ProviderKeyCheck.openAIDefaultBaseURL),
-                    .init(kind: .model, storageKey: "openaiSTTModel", label: "Custom Model", defaultValue: OpenAISTT.defaultModel),
-                ]
-                : [],
+            overrides: setupOverrides,
             modelPicker: modelStorageKey.map { ProviderDescriptor.ModelPicker(storageKey: $0, options: modelOptions) },
             hasLocalModel: self == .parakeet
         )
+    }
+
+    private var setupOverrides: [ProviderDescriptor.OverrideField] {
+        switch self {
+        case .openai:
+            [
+                .init(kind: .baseURL, storageKey: "openaiSTTBaseURL", label: "Custom Base URL", defaultValue: ProviderKeyCheck.openAIDefaultBaseURL),
+                .init(kind: .model, storageKey: "openaiSTTModel", label: "Custom Model", defaultValue: OpenAISTT.defaultModel),
+            ]
+        case .deepgram:
+            [
+                .init(kind: .baseURL, storageKey: DeepgramSTT.baseURLStorageKey, label: "Custom Base URL", defaultValue: DeepgramSTT.defaultBaseURL),
+                .init(kind: .model, storageKey: "deepgramSTTModel", label: "Custom Model", defaultValue: DeepgramSTT.defaultModel),
+            ]
+        case .groqWhisper, .elevenlabs, .mistral, .metaMuse, .apple, .parakeet:
+            []
+        }
     }
 
     private var setupNote: String {
@@ -420,7 +447,7 @@ extension STTProviderID {
         case .parakeet: "NVIDIA Parakeet on this Mac's Neural Engine. No key, and recordings never leave the Mac. Covers English, Spanish and 23 other European languages."
         case .openai: "GPT Transcribe through the OpenAI API, or any compatible gateway. Whisper shuts down in February 2027. OpenAI cleanup shares this key unless it has its own."
         case .groqWhisper: "Fast hosted Whisper. Groq bills each recording as at least 10 seconds. Shares its key with Groq cleanup."
-        case .deepgram: "Nova-3 transcription with multilingual auto-detect."
+        case .deepgram: "Nova-3 transcription with multilingual auto-detect, or any Deepgram-compatible service."
         case .elevenlabs: "Scribe v3 (default) or v2 transcription with key terms. Can stream while you talk."
         case .mistral: "Voxtral transcription with custom vocabulary."
         case .metaMuse: "Muse Voice Transcribe with keyword biasing. Can stream while you talk."

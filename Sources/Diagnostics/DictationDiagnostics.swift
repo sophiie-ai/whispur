@@ -246,10 +246,10 @@ extension DictationDiagnostics {
     }
 
     /// The model a speech provider uses, when Whispur knows it: Parakeet's
-    /// model repository, or the model picked (or defaulted) in Settings.
+    /// model repository, or the model picked, typed or defaulted in Settings.
     static func sttModel(for provider: STTProviderID, defaults: UserDefaults = .standard) -> String? {
         if provider == .parakeet { return ParakeetModelSpec.current.repository }
-        if let key = provider.modelStorageKey, let chosen = defaults.string(forKey: key), !chosen.isEmpty {
+        if let key = provider.modelStorageKey ?? provider.customModelStorageKey, let chosen = defaults.string(forKey: key), !chosen.isEmpty {
             return chosen
         }
         return provider.defaultModel
