@@ -99,10 +99,10 @@ final class STTProviderTests: XCTestCase {
 
     func testDeepgramRequestIsUnchangedWithoutOverrides() async throws {
         let request = try await deepgramRequest(baseURL: nil, model: nil)
-        XCTAssertEqual(
-            request.url?.absoluteString,
-            "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&punctuate=true&keyterm=Whispur&language=en-US"
-        )
+        let url = "https://api.deepgram.com/v1/listen?model=nova-3&smart_format=true&punctuate=true&keyterm=Whispur&language=en-US"
+        XCTAssertEqual(request.url?.absoluteString, url)
+        let blank = try await deepgramRequest(baseURL: "  ", model: "  ")
+        XCTAssertEqual(blank.url?.absoluteString, url)
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Token test-key")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "audio/wav")
@@ -115,6 +115,38 @@ final class STTProviderTests: XCTestCase {
             "https://speech.example.com/v1/listen?model=green-s&smart_format=true&punctuate=true&keyterm=Whispur&language=en-US"
         )
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Token test-key")
+    }
+
+    func testDeepgramBaseURLFromTheCustomSetting() {
+        for blank in [nil, "", "  \n"] {
+            XCTAssertEqual(DeepgramSTT.baseURL(custom: blank), DeepgramSTT.defaultBaseURL)
+        }
+        for text in [
+            "https://speech.example.com/v1",
+            "https://speech.example.com/v1/listen",
+            " https://speech.example.com/v1/listen/ ",
+            "https://speech.example.com/v1/listen?model=green-s",
+        ] {
+            XCTAssertEqual(DeepgramSTT.baseURL(custom: text), "https://speech.example.com/v1", text)
+        }
+        XCTAssertEqual(DeepgramSTT.baseURL(custom: "https://x.example.com/listen/listen"), "https://x.example.com/listen", "Only one is stripped")
+        for text in ["speech.example.com/v1", "ftp://speech.example.com", "https://", "https:/v1", "nonsense"] {
+            XCTAssertNil(DeepgramSTT.baseURL(custom: text), text)
+        }
+    }
+
+    func testBaseURLWarningSaysWhatEachProviderDoes() throws {
+        let deepgram = try XCTUnwrap(STTProviderID.deepgram.setupDescriptor.overrides.first)
+        let openai = try XCTUnwrap(STTProviderID.openai.setupDescriptor.overrides.first)
+        XCTAssertEqual(
+            deepgram.warning(for: "speech.example.com/v1"),
+            "Not a valid URL, so dictation with Deepgram won't work. It needs to start with https://."
+        )
+        XCTAssertEqual(openai.warning(for: "speech.example.com/v1"), "Not an http or https URL, so Whispur keeps using the default.")
+        for field in [deepgram, openai] {
+            XCTAssertNil(field.warning(for: "  "))
+            XCTAssertNil(field.warning(for: "https://speech.example.com/v1"))
+        }
     }
 
     func testDeepgramOffersCustomFieldsWithoutAPicker() {

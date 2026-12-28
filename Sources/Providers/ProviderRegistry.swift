@@ -40,7 +40,7 @@ final class ProviderRegistry {
             return DeepgramSTT(
                 apiKey: key,
                 httpClient: httpClient,
-                baseURL: Self.baseURLOverride(forKey: DeepgramSTT.baseURLStorageKey) ?? DeepgramSTT.defaultBaseURL,
+                customBaseURL: UserDefaults.standard.string(forKey: DeepgramSTT.baseURLStorageKey),
                 model: Self.sttModel(for: id) ?? DeepgramSTT.defaultModel
             )
         case .elevenlabs:
@@ -114,8 +114,8 @@ final class ProviderRegistry {
         LLMProviderID.allCases.filter { keychain.hasKeysFor(llm: $0) }
     }
 
-    /// Reads a custom base URL from UserDefaults. Trims whitespace and a
-    /// trailing slash so callers can append `/chat/completions`, `/listen` etc.
+    /// Reads an OpenAI-compatible base URL override from UserDefaults.
+    /// Trims whitespace and a trailing slash so callers can append `/chat/completions` etc.
     static func baseURLOverride(forKey key: String) -> String? {
         guard let raw = UserDefaults.standard.string(forKey: key) else { return nil }
         return normalizedBaseURL(raw)

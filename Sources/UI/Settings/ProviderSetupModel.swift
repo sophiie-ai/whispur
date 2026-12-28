@@ -371,6 +371,21 @@ struct ProviderDescriptor: Identifiable, Equatable {
         let defaultValue: String
 
         var id: String { storageKey }
+
+        /// What an unusable base URL means for the user, or `nil` when `text`
+        /// is fine. Most providers ignore one; Deepgram refuses to dictate.
+        func warning(for text: String) -> String? {
+            let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard kind == .baseURL, !text.isEmpty else { return nil }
+            if storageKey == DeepgramSTT.baseURLStorageKey {
+                return DeepgramSTT.baseURL(custom: text) == nil
+                    ? "Not a valid URL, so dictation with Deepgram won't work. It needs to start with https://."
+                    : nil
+            }
+            return ProviderRegistry.normalizedBaseURL(text) == nil
+                ? "Not an http or https URL, so Whispur keeps using the default."
+                : nil
+        }
     }
 
     /// `stt.openai`, `llm.anthropic`, and so on. Unique across sections.

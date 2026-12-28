@@ -18,12 +18,6 @@ struct ProviderOverrideField: View {
 
     @State private var stored = ""
 
-    /// The registry ignores a base URL that isn't http(s), so say so instead
-    /// of letting the user think it took effect.
-    private var isIgnoredURL: Bool {
-        field.kind == .baseURL && !trimmed.isEmpty && ProviderRegistry.normalizedBaseURL(trimmed) == nil
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
@@ -58,8 +52,8 @@ struct ProviderOverrideField: View {
                 .accessibilityLabel("\(providerName) \(field.label)")
                 .accessibilityHint("Leave empty to use \(field.defaultValue)")
 
-            if isIgnoredURL {
-                Text("Not an http or https URL, so Whispur keeps using the default.")
+            if let warning = field.warning(for: value) {
+                Text(warning)
                     .font(SophiieTheme.Typography.caption)
                     .foregroundStyle(SophiieTheme.Palette.warning)
             }

@@ -11,22 +11,41 @@ struct DeepgramSTT: STTProvider {
 
     private let apiKey: String
     private let httpClient: ProviderHTTPClient
-    private let baseURL: String
+    /// `nil` when the custom base URL can't be used.
+    private let baseURL: String?
     private let model: String
     private let timeoutSeconds: TimeInterval
 
     init(
         apiKey: String,
         httpClient: ProviderHTTPClient,
-        baseURL: String = DeepgramSTT.defaultBaseURL,
+        customBaseURL: String? = nil,
         model: String = DeepgramSTT.defaultModel,
         timeoutSeconds: TimeInterval = 30
     ) {
         self.apiKey = apiKey
         self.httpClient = httpClient
-        self.baseURL = baseURL
+        self.baseURL = Self.baseURL(custom: customBaseURL)
         self.model = model
         self.timeoutSeconds = timeoutSeconds
+    }
+
+    /// The base URL for the text in the custom base URL setting: Deepgram's
+    /// when it's blank, `nil` when it isn't an http(s) URL. Never Deepgram's
+    /// for a mistyped URL, since the key and audio are meant for another
+    /// service. A pasted `/listen` endpoint works too.
+    static func baseURL(custom text: String?) -> String? {
+        let text = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return defaultBaseURL }
+        guard let normalized = ProviderRegistry.normalizedBaseURL(text),
+              var components = URLComponents(string: normalized),
+              components.host?.isEmpty == false
+        else { return nil }
+        components.query = nil
+        components.fragment = nil
+        if components.path.hasSuffix("/") { components.path.removeLast() }
+        if components.path.hasSuffix("/listen") { components.path.removeLast("/listen".count) }
+        return components.string
     }
 
     /// Deepgram language routing. No languages → `language=multi` (nova-3
@@ -44,8 +63,17 @@ struct DeepgramSTT: STTProvider {
         }
     }
 
+    /// No status code, so it is never retried or filled in by Parakeet.
+    private static let invalidBaseURL = STTError.apiError(
+        provider: .deepgram,
+        message: "The custom base URL isn't valid. It needs to start with https://. Fix it in Settings → Providers → Deepgram → Advanced.",
+        statusCode: nil
+    )
+
     func transcribe(fileURL: URL, language: STTLanguageSelection, vocabulary: [String]) async throws -> String {
-        var components = URLComponents(string: "\(baseURL)/listen")
+        guard let baseURL, var components = URLComponents(string: "\(baseURL)/listen") else {
+            throw Self.invalidBaseURL
+        }
         var query: [URLQueryItem] = [
             URLQueryItem(name: "model", value: model),
             URLQueryItem(name: "smart_format", value: "true"),
@@ -68,10 +96,8 @@ struct DeepgramSTT: STTProvider {
         query.append(contentsOf: languageItems)
         let languageSummary = languageItems.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: " ")
 
-        components?.queryItems = query
-        guard let url = components?.url else {
-            throw STTError.apiError(provider: .deepgram, message: "The custom base URL isn't valid.", statusCode: nil)
-        }
+        components.queryItems = query
+        guard let url = components.url else { throw Self.invalidBaseURL }
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
