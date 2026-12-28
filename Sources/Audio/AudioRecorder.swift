@@ -104,7 +104,19 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
     /// Enough for the few seconds an early capture can wait for a stream.
     private static let maxHeldBuffers = 128
 
-    private var readyFired = false
+    /// What the running engine has delivered since it started.
+    enum FirstAudio {
+        /// No buffers at all.
+        case none
+        /// Buffers, but every sample is zero: a muted mic, some virtual
+        /// devices, or a Bluetooth headset still switching profile.
+        case silent
+        case heard
+    }
+    /// Locked because the audio thread writes it and the pipeline reads it.
+    private let firstAudioState = OSAllocatedUnfairLock(initialState: FirstAudio.none)
+    var firstAudio: FirstAudio { firstAudioState.withLock { $0 } }
+
     private var smoothedLevel: Float = 0
     /// Level updates are throttled to ~30 Hz on the main thread; the tap
     /// callback runs at ~47 Hz so publishing every sample is wasteful.
@@ -117,6 +129,7 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
     private var bufferMetrics: [BufferMetric] = []
     private var metricInputIsBluetooth: Bool?
     private var metricStartedAfterDeviceUnavailable = false
+    private var metricRestartedWithoutAudio = false
     /// Fed on the audio thread; read once the tap is removed, like
     /// `bufferMetrics`.
     private var micHealth = MicHealthMonitor()
@@ -195,6 +208,7 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
                     if let ticket, stopRequests.withLock({ $0 }) != ticket {
                         throw AudioError.startCancelled
                     }
+                    metricRestartedWithoutAudio = false
                     try startEngine(holdingAudio: holdingAudioUntilHandler)
                     continuation.resume()
                 } catch {
@@ -204,9 +218,50 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         }
     }
 
-    /// Runs on `controlQueue`.
-    private func startEngine(holdingAudio: Bool) throws {
+    /// Replaces an engine that runs but has delivered no buffers with a new
+    /// one, for the same recording: a handler set for a stream, or audio
+    /// being held for one, carries over. Does nothing if a buffer arrived
+    /// by the time this runs, so a slow start is not cut off.
+    ///
+    /// Take the `ticket` in the same main-thread turn as the decision to
+    /// restart. A stop or discard requested after it wins: this throws
+    /// `AudioError.startCancelled` and leaves the microphone closed.
+    func restartIfNoAudio(ticket: Int) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            controlQueue.async { [self] in
+                do {
+                    guard stopRequests.withLock({ $0 }) == ticket, isRecording else {
+                        throw AudioError.startCancelled
+                    }
+                    if firstAudio == .none {
+                        // Whether the engine still claims to run tells a
+                        // stopped engine from one that runs without input.
+                        logger.notice(
+                            """
+                            No audio since the engine started; restarting it. \
+                            engineRunning=\(self.audioEngine?.isRunning ?? false, privacy: .public) \
+                            bluetooth=\(self.metricInputIsBluetooth ?? false, privacy: .public) \
+                            builtIn=\(self.currentInputIsBuiltIn, privacy: .public) \
+                            sampleRate=\(self.metricSampleRate, privacy: .public)
+                            """
+                        )
+                        tearDownEngine()
+                        metricRestartedWithoutAudio = true
+                        try startEngine(holdingAudio: nil)
+                    }
+                    continuation.resume()
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// Runs on `controlQueue`. A nil `holdingAudio` keeps the audio route
+    /// as it is, for a restart within one recording.
+    private func startEngine(holdingAudio: Bool?) throws {
         guard !isRecording else { return }
+        firstAudioState.withLock { $0 = .none }
         if let startEngineForTesting {
             removeTempFile()
             tempFileURL = try startEngineForTesting()
@@ -216,10 +271,7 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
             metricStartedAfterDeviceUnavailable = false
             micHealth.reset(sampleRate: 0)
             inputIsBuiltIn.withLock { $0 = false }
-            audioRoute.withLockUnchecked { route in
-                route.held.removeAll()
-                route.holding = holdingAudio && route.handler == nil
-            }
+            if let holdingAudio { resetAudioRoute(holdingAudio: holdingAudio) }
             recordingFlag.withLock { $0 = true }
             return
         }
@@ -247,7 +299,6 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
 
         let file = try AVAudioFile(forWriting: tempURL, settings: inputFormat.settings)
 
-        readyFired = false
         smoothedLevel = 0
         lastLevelPublishTime = 0
         audioEngine = engine
@@ -263,10 +314,7 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         inputIsBuiltIn.withLock { $0 = transport.isBuiltIn }
         micHealth.reset(sampleRate: inputFormat.sampleRate)
         micHealthReported = false
-        audioRoute.withLockUnchecked { route in
-            route.held.removeAll()
-            route.holding = holdingAudio && route.handler == nil
-        }
+        if let holdingAudio { resetAudioRoute(holdingAudio: holdingAudio) }
 
         // 4096 frames is ~85 ms at 48 kHz. Asking for less does not get
         // first audio sooner: the tap's supported range starts at 100 ms.
@@ -308,6 +356,13 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         )
     }
 
+    private func resetAudioRoute(holdingAudio: Bool) {
+        audioRoute.withLockUnchecked { route in
+            route.held.removeAll()
+            route.holding = holdingAudio && route.handler == nil
+        }
+    }
+
     /// Stops the engine and returns the recording. Waits for a start that
     /// is still in flight, so it never misses an engine that is warming up.
     func stopRecording() -> (url: URL, metrics: RecordingMetrics)? {
@@ -317,10 +372,8 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         return result
     }
 
-    /// Runs on `controlQueue`.
-    private func stopEngine() -> (url: URL, metrics: RecordingMetrics)? {
-        guard isRecording else { return nil }
-
+    /// Runs on `controlQueue`. Closes the microphone and the file.
+    private func tearDownEngine() {
         recordingFlag.withLock { $0 = false }
 
         // removeTap guarantees no further tap callbacks, so bufferMetrics is
@@ -334,6 +387,13 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         fileQueue.sync {
             audioFile = nil
         }
+    }
+
+    /// Runs on `controlQueue`.
+    private func stopEngine() -> (url: URL, metrics: RecordingMetrics)? {
+        guard isRecording else { return nil }
+
+        tearDownEngine()
 
         let metrics = RecordingMetrics(
             sampleRate: metricSampleRate,
@@ -343,10 +403,10 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
             inputDeviceName: metricDeviceName,
             micHealth: micHealth.report,
             inputIsBluetooth: metricInputIsBluetooth,
-            startedAfterDeviceUnavailable: metricStartedAfterDeviceUnavailable
+            startedAfterDeviceUnavailable: metricStartedAfterDeviceUnavailable,
+            restartedWithoutAudio: metricRestartedWithoutAudio
         )
 
-        readyFired = false
         smoothedLevel = 0
         lastLevelPublishTime = 0
         dropHeldAudio()
@@ -375,6 +435,11 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
     /// Waits for every queued start and stop. Tests only.
     func waitForPendingWorkForTesting() {
         controlQueue.sync {}
+    }
+
+    /// Delivers a buffer as the audio tap would. Tests only.
+    func receiveBufferForTesting(_ buffer: AVAudioPCMBuffer) {
+        handleIncomingBuffer(buffer)
     }
 
     /// Runs on `controlQueue`.
@@ -418,8 +483,12 @@ final class AudioRecorder: ObservableObject, @unchecked Sendable {
         bufferMetrics.append(BufferMetric(frameCount: frameCount, rms: rms, peak: peak))
         checkMicHealth(buffer)
 
-        if !readyFired && rms > 0 {
-            readyFired = true
+        let firstSound = firstAudioState.withLock { state in
+            guard state != .heard else { return false }
+            state = rms > 0 ? .heard : .silent
+            return state == .heard
+        }
+        if firstSound {
             DispatchQueue.main.async { [weak self] in
                 self?.onRecordingReady?()
             }
@@ -583,6 +652,8 @@ struct RecordingMetrics {
     /// The engine started soon after a start failed because the device
     /// was unavailable ('!dev').
     var startedAfterDeviceUnavailable = false
+    /// The first engine delivered no audio, so Whispur restarted it.
+    var restartedWithoutAudio = false
 
     var totalDurationSeconds: Double {
         sampleRate > 0 ? Double(totalFrames) / sampleRate : 0

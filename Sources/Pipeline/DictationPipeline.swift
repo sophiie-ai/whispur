@@ -194,6 +194,14 @@ final class DictationPipeline: ObservableObject {
     /// lost resolution can't leave the microphone on.
     static let earlyCaptureTimeout: Duration = .seconds(2)
 
+    /// How long a running engine may go without audio before Whispur steps
+    /// in (`watchForFirstAudio`). Longer than a Bluetooth headset needs to
+    /// switch profile (a second or more), since a restart then could start
+    /// the switch over. Counted from the engine running, so a slow engine start doesn't
+    /// use it up. Injectable for tests.
+    var firstAudioTimeout: Duration = .seconds(3)
+    static let noAudioMessage = "Your microphone isn't sending any audio. Try again, or choose another input device in Settings."
+
     init(
         recorder: AudioRecorder,
         registry: ProviderRegistry,
@@ -714,12 +722,77 @@ final class DictationPipeline: ObservableObject {
         // A stop or cancel while the engine warmed up already stopped it
         // (the recorder serializes them after the start) and moved on.
         guard generation == recordingGeneration else { return }
+        watchForFirstAudio(generation: generation)
         if earlyCapture?.generation == generation {
             earlyCapture?.engineStarted = true
             return
         }
         guard canStopRecording else { return }
         finishStartingSession()
+    }
+
+    /// Makes sure a started recording can't wait for its first audio
+    /// forever (reported after long sleeps). No buffers at all restarts the
+    /// engine once, then ends in an error. Digital silence never restarts
+    /// it: that is usually a muted mic, or a Bluetooth headset about to
+    /// deliver, which a restart would interrupt. The recording goes live
+    /// instead, and the overlay's silence cue takes over.
+    ///
+    /// Any stop, cancel or restart changes the generation, which ends this.
+    private func watchForFirstAudio(generation: Int) {
+        let timeout = firstAudioTimeout
+        Task { [weak self] in
+            for isLastTry in [false, true] {
+                // The suspending clock doesn't count time the Mac is asleep.
+                try? await Task.sleep(for: timeout, clock: .suspending)
+                guard let self, generation == self.recordingGeneration else { return }
+                switch self.recorder.firstAudio {
+                case .heard:
+                    return
+                case .silent:
+                    logger.notice("Only digital silence since the engine started; showing the recording as live")
+                    self.recorderHeardFirstAudio(generation: generation)
+                    return
+                case .none:
+                    if isLastTry {
+                        logger.error("Still no audio after restarting the engine")
+                        self.failWithoutAudio()
+                        return
+                    }
+                }
+                do {
+                    try await self.recorder.restartIfNoAudio(ticket: self.recorder.startTicket())
+                } catch {
+                    guard generation == self.recordingGeneration else { return }
+                    logger.error("Restarting the engine failed: \(error.localizedDescription, privacy: .public)")
+                    self.failWithoutAudio()
+                    return
+                }
+            }
+        }
+    }
+
+    /// Ends the current recording because the microphone delivers nothing.
+    /// Doesn't wait for the recorder, so a stuck device can't block the main
+    /// thread here.
+    private func failWithoutAudio() {
+        if earlyCapture != nil {
+            discardEarlyCapture()
+            return
+        }
+        recordingGeneration &+= 1
+        audioLevelCancellable?.cancel()
+        audioLevelCancellable = nil
+        audioLevel = 0
+        resetAudioSamples()
+        recorder.onRecordingReady = nil
+        recorder.onMicHealthIssue = nil
+        recorder.onAudioBuffer = nil
+        recorder.discardRecording()
+        streamingSession?.cancel()
+        streamingSession = nil
+        systemAudioMuter.restore()
+        presentError(Self.noAudioMessage, stage: .recording)
     }
 
     /// The first non-silent audio: the overlay goes live and the start

@@ -65,6 +65,9 @@ struct DictationDiagnostics: Codable, Identifiable, Equatable {
         /// The recording started soon after a start failed because the input
         /// device was unavailable ('!dev').
         var startedAfterDeviceUnavailable: Bool?
+        /// The microphone delivered no audio at first and Whispur restarted
+        /// it. Nil otherwise.
+        var restartedWithoutAudio: Bool?
     }
 
     struct Transcription: Codable, Equatable {
@@ -192,7 +195,8 @@ extension DictationDiagnostics.Audio {
             midStreamDropouts: metrics.micHealth.dropoutCount,
             micHealthFlaggedAfterSeconds: metrics.micHealth.flaggedAfterSeconds,
             inputIsBluetooth: metrics.inputIsBluetooth,
-            startedAfterDeviceUnavailable: metrics.startedAfterDeviceUnavailable ? true : nil
+            startedAfterDeviceUnavailable: metrics.startedAfterDeviceUnavailable ? true : nil,
+            restartedWithoutAudio: metrics.restartedWithoutAudio ? true : nil
         )
     }
 }
