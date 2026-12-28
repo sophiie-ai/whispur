@@ -37,7 +37,12 @@ final class ProviderRegistry {
             )
         case .deepgram:
             guard let key = keychain.get(.deepgramAPIKey) else { return nil }
-            return DeepgramSTT(apiKey: key, httpClient: httpClient)
+            return DeepgramSTT(
+                apiKey: key,
+                httpClient: httpClient,
+                baseURL: Self.baseURLOverride(forKey: DeepgramSTT.baseURLStorageKey) ?? DeepgramSTT.defaultBaseURL,
+                model: Self.sttModel(for: id) ?? DeepgramSTT.defaultModel
+            )
         case .elevenlabs:
             guard let key = keychain.get(.elevenlabsAPIKey) else { return nil }
             return ElevenLabsSTT(
@@ -109,8 +114,8 @@ final class ProviderRegistry {
         LLMProviderID.allCases.filter { keychain.hasKeysFor(llm: $0) }
     }
 
-    /// Reads an OpenAI-compatible base URL override from UserDefaults.
-    /// Trims whitespace and a trailing slash so callers can append `/chat/completions` etc.
+    /// Reads a custom base URL from UserDefaults. Trims whitespace and a
+    /// trailing slash so callers can append `/chat/completions`, `/listen` etc.
     static func baseURLOverride(forKey key: String) -> String? {
         guard let raw = UserDefaults.standard.string(forKey: key) else { return nil }
         return normalizedBaseURL(raw)
@@ -135,9 +140,10 @@ final class ProviderRegistry {
     }
 
     /// The user's model choice for a speech provider, or its default.
-    /// `nil` for providers without a model picker.
+    /// `nil` for providers without a model picker, unless the user typed a
+    /// custom model.
     static func sttModel(for id: STTProviderID) -> String? {
-        guard let key = id.modelStorageKey else { return id.defaultModel }
+        guard let key = id.modelStorageKey ?? id.customModelStorageKey else { return id.defaultModel }
         return textOverride(forKey: key) ?? id.defaultModel
     }
 

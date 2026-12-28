@@ -21,6 +21,11 @@ struct ProviderSetupPanel: View {
     var onToggle: () -> Void = {}
     var onUse: (() -> Void)?
 
+    @AppStorage(DeepgramSTT.baseURLStorageKey) private var deepgramBaseURL = ""
+    /// Base URL text that may not be saved yet: the field saves on focus
+    /// loss, and clicking Test Key may not take focus from it.
+    @State private var baseURLDraft = ""
+
     static func fieldID(descriptor: ProviderDescriptor, key: KeychainKey) -> String {
         "\(descriptor.id).\(key.rawValue)"
     }
@@ -135,7 +140,10 @@ struct ProviderSetupPanel: View {
 
     @ViewBuilder
     private var keyCheckRow: some View {
-        if let check = descriptor.keyCheck {
+        if let check = descriptor.keyCheck,
+           !check.isAvailable(customBaseURL: deepgramBaseURL) || !check.isAvailable(customBaseURL: baseURLDraft) {
+            keyCheckNote("Whispur can't test a key with a custom base URL, so the key is verified on your next dictation.")
+        } else if let check = descriptor.keyCheck {
             let hasKey = credentials.keyInUse(check.key) != nil
             let result = tester.result(for: descriptor.id)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -165,11 +173,15 @@ struct ProviderSetupPanel: View {
                 }
             }
         } else if !descriptor.keys.isEmpty {
-            Text("\(descriptor.name) has no free read-only key check, so the key is verified on your next dictation.")
-                .font(SophiieTheme.Typography.caption)
-                .foregroundStyle(SophiieTheme.Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            keyCheckNote("\(descriptor.name) has no free read-only key check, so the key is verified on your next dictation.")
         }
+    }
+
+    private func keyCheckNote(_ text: String) -> some View {
+        Text(text)
+            .font(SophiieTheme.Typography.caption)
+            .foregroundStyle(SophiieTheme.Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
@@ -214,7 +226,10 @@ struct ProviderSetupPanel: View {
             if isAdvancedOpen {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(descriptor.overrides) { field in
-                        ProviderOverrideField(field: field, providerName: descriptor.name)
+                        ProviderOverrideField(field: field, providerName: descriptor.name) { text in
+                            if field.kind == .baseURL { baseURLDraft = text }
+                        }
+                        .onDisappear { baseURLDraft = "" }
                     }
                 }
                 .padding(.leading, 16)

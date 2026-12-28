@@ -403,15 +403,27 @@ extension STTProviderID {
             keys: keychainKeys,
             note: setupNote,
             keyCheck: ProviderKeyCheck.forSpeech(self),
-            overrides: self == .openai
-                ? [
-                    .init(kind: .baseURL, storageKey: "openaiSTTBaseURL", label: "Custom Base URL", defaultValue: ProviderKeyCheck.openAIDefaultBaseURL),
-                    .init(kind: .model, storageKey: "openaiSTTModel", label: "Custom Model", defaultValue: OpenAISTT.defaultModel),
-                ]
-                : [],
+            overrides: setupOverrides,
             modelPicker: modelStorageKey.map { ProviderDescriptor.ModelPicker(storageKey: $0, options: modelOptions) },
             hasLocalModel: self == .parakeet
         )
+    }
+
+    private var setupOverrides: [ProviderDescriptor.OverrideField] {
+        switch self {
+        case .openai:
+            [
+                .init(kind: .baseURL, storageKey: "openaiSTTBaseURL", label: "Custom Base URL", defaultValue: ProviderKeyCheck.openAIDefaultBaseURL),
+                .init(kind: .model, storageKey: "openaiSTTModel", label: "Custom Model", defaultValue: OpenAISTT.defaultModel),
+            ]
+        case .deepgram:
+            [
+                .init(kind: .baseURL, storageKey: DeepgramSTT.baseURLStorageKey, label: "Custom Base URL", defaultValue: DeepgramSTT.defaultBaseURL),
+                .init(kind: .model, storageKey: "deepgramSTTModel", label: "Custom Model", defaultValue: DeepgramSTT.defaultModel),
+            ]
+        case .groqWhisper, .elevenlabs, .mistral, .metaMuse, .apple, .parakeet:
+            []
+        }
     }
 
     private var setupNote: String {
@@ -420,7 +432,7 @@ extension STTProviderID {
         case .parakeet: "NVIDIA Parakeet on this Mac's Neural Engine. No key, and recordings never leave the Mac. Covers English, Spanish and 23 other European languages."
         case .openai: "GPT Transcribe through the OpenAI API, or any compatible gateway. Whisper shuts down in February 2027. OpenAI cleanup shares this key unless it has its own."
         case .groqWhisper: "Fast hosted Whisper. Groq bills each recording as at least 10 seconds. Shares its key with Groq cleanup."
-        case .deepgram: "Nova-3 transcription with multilingual auto-detect."
+        case .deepgram: "Nova-3 transcription with multilingual auto-detect, or any Deepgram-compatible service."
         case .elevenlabs: "Scribe v3 (default) or v2 transcription with key terms. Can stream while you talk."
         case .mistral: "Voxtral transcription with custom vocabulary."
         case .metaMuse: "Muse Voice Transcribe with keyword biasing. Can stream while you talk."

@@ -156,6 +156,9 @@ final class DictationDiagnosticsMeasurementTests: XCTestCase {
         XCTAssertEqual(DictationDiagnostics.sttModel(for: .groqWhisper, defaults: defaults), "whisper-large-v3")
         defaults.set("whisper-large-v3-turbo", forKey: "groqWhisperSTTModel")
         XCTAssertEqual(DictationDiagnostics.sttModel(for: .groqWhisper, defaults: defaults), "whisper-large-v3-turbo")
+        XCTAssertNil(DictationDiagnostics.sttModel(for: .deepgram, defaults: defaults))
+        defaults.set("green-s", forKey: "deepgramSTTModel")
+        XCTAssertEqual(DictationDiagnostics.sttModel(for: .deepgram, defaults: defaults), "green-s")
         XCTAssertNil(DictationDiagnostics.sttModel(for: .apple, defaults: defaults))
     }
 

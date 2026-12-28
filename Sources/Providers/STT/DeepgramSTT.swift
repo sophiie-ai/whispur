@@ -1,22 +1,30 @@
 import Foundation
 
-/// Deepgram speech-to-text provider.
+/// Deepgram speech-to-text provider, or a service with the same `/listen`
+/// API behind a custom base URL.
 struct DeepgramSTT: STTProvider {
     static let providerID: STTProviderID = .deepgram
+    static let defaultBaseURL = "https://api.deepgram.com/v1"
+    static let defaultModel = "nova-3"
+    /// UserDefaults key for the user's custom base URL.
+    static let baseURLStorageKey = "deepgramSTTBaseURL"
 
     private let apiKey: String
     private let httpClient: ProviderHTTPClient
+    private let baseURL: String
     private let model: String
     private let timeoutSeconds: TimeInterval
 
     init(
         apiKey: String,
         httpClient: ProviderHTTPClient,
-        model: String = "nova-3",
+        baseURL: String = DeepgramSTT.defaultBaseURL,
+        model: String = DeepgramSTT.defaultModel,
         timeoutSeconds: TimeInterval = 30
     ) {
         self.apiKey = apiKey
         self.httpClient = httpClient
+        self.baseURL = baseURL
         self.model = model
         self.timeoutSeconds = timeoutSeconds
     }
@@ -37,7 +45,7 @@ struct DeepgramSTT: STTProvider {
     }
 
     func transcribe(fileURL: URL, language: STTLanguageSelection, vocabulary: [String]) async throws -> String {
-        var components = URLComponents(string: "https://api.deepgram.com/v1/listen")!
+        var components = URLComponents(string: "\(baseURL)/listen")
         var query: [URLQueryItem] = [
             URLQueryItem(name: "model", value: model),
             URLQueryItem(name: "smart_format", value: "true"),
@@ -60,9 +68,12 @@ struct DeepgramSTT: STTProvider {
         query.append(contentsOf: languageItems)
         let languageSummary = languageItems.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: " ")
 
-        components.queryItems = query
+        components?.queryItems = query
+        guard let url = components?.url else {
+            throw STTError.apiError(provider: .deepgram, message: "The custom base URL isn't valid.", statusCode: nil)
+        }
 
-        var request = URLRequest(url: components.url!)
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("Token \(apiKey)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = timeoutSeconds

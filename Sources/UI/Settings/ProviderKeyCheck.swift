@@ -11,6 +11,8 @@ struct ProviderKeyCheck: Equatable {
         case groqModels
         case cerebrasModels
         case anthropicModels
+        /// Deepgram's own account endpoint. Compatible services may not have
+        /// it, so there is no check with a custom base URL.
         case deepgramProjects
         case elevenLabsUser
         case mistralModels
@@ -55,6 +57,14 @@ struct ProviderKeyCheck: Equatable {
         return ProviderKeyCheck(providerID: provider.rawValue, providerName: provider.displayName, kind: .llm, key: key, endpoint: endpoint)
     }
 
+    /// Whether the check can run, given the text in the provider's custom base
+    /// URL setting. Any text counts, even an invalid URL: the key probably
+    /// belongs to another service, so it must not go to Deepgram.
+    func isAvailable(customBaseURL: String?) -> Bool {
+        guard endpoint == .deepgramProjects else { return true }
+        return (customBaseURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     /// Builds the request for `secret`. `baseURLOverride` resolves a stored
     /// override the same way the provider registry does.
     func makeRequest(
@@ -72,7 +82,8 @@ struct ProviderKeyCheck: Equatable {
         case .anthropicModels:
             urlString = "https://api.anthropic.com/v1/models?limit=1"
         case .deepgramProjects:
-            urlString = "https://api.deepgram.com/v1/projects"
+            guard baseURLOverride(DeepgramSTT.baseURLStorageKey) == nil else { return nil }
+            urlString = DeepgramSTT.defaultBaseURL + "/projects"
         case .elevenLabsUser:
             urlString = "https://api.elevenlabs.io/v1/user"
         case .mistralModels:
@@ -145,7 +156,9 @@ final class ProviderKeyTester: ObservableObject {
     }
 
     func run(_ check: ProviderKeyCheck, descriptorID: String, credentials: ProviderCredentials) {
-        guard results[descriptorID] != .running else { return }
+        guard results[descriptorID] != .running,
+              check.isAvailable(customBaseURL: UserDefaults.standard.string(forKey: DeepgramSTT.baseURLStorageKey))
+        else { return }
         guard let secret = Self.secret(for: check, credentials: credentials), let request = check.makeRequest(secret: secret) else {
             results[descriptorID] = .failed("Save a key first.")
             return

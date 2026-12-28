@@ -87,7 +87,7 @@ To walk through the welcome window again, choose `Run Setup Again` in `Settings`
 | Parakeet (on this Mac) | Available | NVIDIA Parakeet (Parakeet Ultra, 25 European languages) on the Neural Engine via [FluidAudio](https://github.com/FluidInference/FluidAudio). No key; a one-time ~630 MB model download to `~/Library/Application Support/Whispur/Models`. Model weights: CC BY 4.0. The default on Apple silicon for anyone who hasn't picked a provider and has no cloud speech key: the model downloads in the background on first launch (it waits out metered and Low Data Mode networks) and Whispur switches to it by itself once it's ready |
 | OpenAI | Available | GPT Transcribe (default) or Whisper, via API key |
 | Groq Whisper | Available | Whisper Large v3 or v3 Turbo, via API key |
-| Deepgram | Available | Cloud STT via API key |
+| Deepgram | Available | Nova-3 via API key. Set `Custom Base URL` and `Custom Model` under Advanced to use a Deepgram-compatible service |
 | ElevenLabs Scribe | Available | Scribe v3 (default) or v2, via API key. Optional live streaming while you talk |
 | Mistral Voxtral | Available | Voxtral Mini or Small Transcribe 3, via API key |
 | Meta Muse | Available | Muse Voice Transcribe via a Meta Model API key. Optional live streaming while you talk |

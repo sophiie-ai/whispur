@@ -6,6 +6,8 @@ import SwiftUI
 struct ProviderOverrideField: View {
     let field: ProviderDescriptor.OverrideField
     let providerName: String
+    /// Called with the field's text as it changes, before it is saved.
+    var onEdit: (String) -> Void = { _ in }
 
     @State private var value = ""
     @FocusState private var isFocused: Bool
@@ -67,6 +69,7 @@ struct ProviderOverrideField: View {
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             value = stored
         }
+        .onChange(of: value) { _, text in onEdit(text) }
         .onChange(of: isFocused) { wasFocused, focused in
             if wasFocused && !focused { commit() }
         }
